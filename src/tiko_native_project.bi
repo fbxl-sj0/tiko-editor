@@ -28,10 +28,14 @@
 Type TikoProjectEntry
     As String filename
     As String file_type
+    As String build_profile_id
     As String bookmarks
+    As String breakpoints
+    As String foldpoints
     As Integer tab_visible
     As Integer first_line
     As Integer position
+    As Integer cursor_virtual_space
 End Type
 
 
@@ -320,6 +324,163 @@ Function tiko_InferFileType(ByVal filename As String) As Integer
 End Function
 
 
+Private Function tiko_ProjectFileStem(ByVal filename As String) As String
+
+    Dim As Integer lastSeparator
+    Dim As Integer lastDot
+
+    For charPosition As Integer = 1 To Len(filename)
+        Select Case Mid(filename, charPosition, 1)
+        Case "/", Chr(92)
+            lastSeparator = charPosition
+        Case "."
+            lastDot = charPosition
+        End Select
+    Next charPosition
+
+    If lastDot <= lastSeparator Then Return filename
+    Return Left(filename, lastDot - 1)
+
+End Function
+
+
+Private Function tiko_FindRelatedDocument( _
+    ByVal sourceDocument As Integer, ByVal relatedKind As Integer _
+) As Integer
+
+    Dim As Integer targetDocument = -1
+    Dim As String candidatePath
+
+    If sourceDocument < 0 OrElse sourceDocument >= tiko_DocumentCount OrElse _
+       tiko_Documents(sourceDocument).is_missing <> 0 Then Return -1
+    If relatedKind < 0 OrElse relatedKind > 3 Then Return -1
+
+    Select Case relatedKind
+    Case 0
+        If tiko_Documents(sourceDocument).path = "" Then Return -1
+        candidatePath = tiko_ProjectFileStem( _
+            tiko_Documents(sourceDocument).path _
+        ) & ".bi"
+        For documentIndex As Integer = 0 To tiko_DocumentCount - 1
+            If tiko_Documents(documentIndex).is_missing <> 0 Then Continue For
+            If tiko_ProjectActive <> 0 AndAlso _
+               tiko_Documents(documentIndex).file_type <> 5 Then Continue For
+            If tiko_PathsEqual( _
+                tiko_Documents(documentIndex).path, candidatePath _
+            ) <> 0 Then
+                targetDocument = documentIndex
+                Exit For
+            End If
+        Next documentIndex
+    Case 1
+        If tiko_Documents(sourceDocument).path = "" Then Return -1
+        candidatePath = tiko_ProjectFileStem( _
+            tiko_Documents(sourceDocument).path _
+        ) & ".bas"
+        For documentIndex As Integer = 0 To tiko_DocumentCount - 1
+            If tiko_Documents(documentIndex).is_missing <> 0 Then Continue For
+            If tiko_ProjectActive <> 0 AndAlso _
+               (tiko_Documents(documentIndex).file_type < 1 OrElse _
+                tiko_Documents(documentIndex).file_type > 3) Then Continue For
+            If tiko_PathsEqual( _
+                tiko_Documents(documentIndex).path, candidatePath _
+            ) <> 0 Then
+                targetDocument = documentIndex
+                Exit For
+            End If
+        Next documentIndex
+        If targetDocument < 0 Then
+            candidatePath = tiko_ProjectFileStem( _
+                tiko_Documents(sourceDocument).path _
+            ) & ".inc"
+            For documentIndex As Integer = 0 To tiko_DocumentCount - 1
+                If tiko_Documents(documentIndex).is_missing <> 0 Then _
+                    Continue For
+                If tiko_ProjectActive <> 0 AndAlso _
+                   (tiko_Documents(documentIndex).file_type < 1 OrElse _
+                    tiko_Documents(documentIndex).file_type > 3) Then _
+                    Continue For
+                If tiko_PathsEqual( _
+                    tiko_Documents(documentIndex).path, candidatePath _
+                ) <> 0 Then
+                    targetDocument = documentIndex
+                    Exit For
+                End If
+            Next documentIndex
+        End If
+    Case 2
+        If tiko_ProjectActive = 0 Then Return -1
+        For documentIndex As Integer = 0 To tiko_DocumentCount - 1
+            If tiko_Documents(documentIndex).file_type = 1 AndAlso _
+               tiko_Documents(documentIndex).is_missing = 0 Then
+                targetDocument = documentIndex
+                Exit For
+            End If
+        Next documentIndex
+    Case 3
+        If tiko_ProjectActive = 0 Then Return -1
+        For documentIndex As Integer = 0 To tiko_DocumentCount - 1
+            If tiko_Documents(documentIndex).file_type = 4 AndAlso _
+               tiko_Documents(documentIndex).is_missing = 0 Then
+                targetDocument = documentIndex
+                Exit For
+            End If
+        Next documentIndex
+    End Select
+
+    Return targetDocument
+
+End Function
+
+
+Sub tiko_GotoRelatedFile(ByVal relatedKind As Integer)
+
+    Dim As Integer targetDocument
+    Dim As Integer originalDocument
+    Dim As String errorLabel
+    Dim As TextBoxData Ptr textData
+
+    If tiko_ActiveDocument < 0 OrElse _
+       tiko_ActiveDocument >= tiko_DocumentCount Then Return
+    If relatedKind < 0 OrElse relatedKind > 3 Then Return
+    If (relatedKind = 2 OrElse relatedKind = 3) AndAlso _
+       tiko_ProjectActive = 0 Then
+        tiko_SetStatus("Open a project to locate its main or resource file")
+        Return
+    End If
+    If relatedKind < 2 AndAlso _
+       tiko_Documents(tiko_ActiveDocument).path = "" Then
+        tiko_SetStatus("Save the current file before locating its related file")
+        Return
+    End If
+
+    originalDocument = tiko_ActiveDocument
+    targetDocument = tiko_FindRelatedDocument(originalDocument, relatedKind)
+    Select Case relatedKind
+    Case 0: errorLabel = "header"
+    Case 1: errorLabel = "source"
+    Case 2: errorLabel = "main"
+    Case 3: errorLabel = "resource"
+    End Select
+
+    If targetDocument < 0 Then
+        tiko_SetStatus("Could not find the related " & errorLabel & " file")
+        Return
+    End If
+    If targetDocument = originalDocument Then Return
+
+    tiko_CaptureActiveDocument
+    If tiko_Editor = 0 OrElse tiko_Editor->data = 0 Then Return
+    textData = Cast(TextBoxData Ptr, tiko_Editor->data)
+    tiko_LastPositionDocument = originalDocument
+    tiko_LastPositionCursor = textData->cursor_pos
+    tiko_ActivateDocument(targetDocument)
+    tiko_SetStatus("Opened " & errorLabel & " file " & _
+        tiko_Documents(targetDocument).path)
+
+End Sub
+
+
 Private Function tiko_LineOffsetForIndex( _
     ByRef sourceText As Const String, ByVal lineIndex As Integer _
 ) As Integer
@@ -377,6 +538,150 @@ Private Sub tiko_LoadProjectBookmarks( _
 End Sub
 
 
+Private Sub tiko_LoadProjectBreakpoints( _
+    ByVal documentIndex As Integer, ByVal breakpointText As String _
+)
+
+    Dim As Integer tokenStart = 1
+
+    If documentIndex < 0 OrElse documentIndex >= tiko_DocumentCount Then Exit Sub
+    tiko_Documents(documentIndex).breakpoint_count = 0
+
+    While tokenStart <= Len(breakpointText) AndAlso _
+          tiko_Documents(documentIndex).breakpoint_count < _
+              TIKO_MAX_BREAKPOINTS
+        Dim As Integer separatorPosition = InStr(tokenStart, breakpointText, ",")
+        Dim As String tokenText
+        If separatorPosition = 0 Then
+            tokenText = Mid(breakpointText, tokenStart)
+            tokenStart = Len(breakpointText) + 1
+        Else
+            tokenText = Mid( _
+                breakpointText, tokenStart, separatorPosition - tokenStart _
+            )
+            tokenStart = separatorPosition + 1
+        End If
+
+        If Trim(tokenText) <> "" Then
+            Dim As Double parsedLine = Val(Trim(tokenText))
+            Dim As Integer lineCount = tiko_LineNumberAt( _
+                tiko_Documents(documentIndex).text, _
+                Len(tiko_Documents(documentIndex).text) _
+            )
+            If parsedLine >= 0 AndAlso parsedLine < lineCount Then
+                Dim As Integer lineOffset = tiko_LineOffsetForIndex( _
+                    tiko_Documents(documentIndex).text, CInt(parsedLine) _
+                )
+                Dim As Integer duplicateFound
+                For breakpointIndex As Integer = 0 To _
+                    tiko_Documents(documentIndex).breakpoint_count - 1
+                    If tiko_Documents(documentIndex).breakpoint_offsets( _
+                        breakpointIndex _
+                    ) = lineOffset Then
+                        duplicateFound = -1
+                        Exit For
+                    End If
+                Next breakpointIndex
+                If duplicateFound = 0 Then
+                    Dim As Integer storedIndex = _
+                        tiko_Documents(documentIndex).breakpoint_count
+                    tiko_Documents(documentIndex).breakpoint_offsets( _
+                        storedIndex _
+                    ) = lineOffset
+                    tiko_Documents(documentIndex).breakpoint_count += 1
+                End If
+            End If
+        End If
+    Wend
+
+    For firstIndex As Integer = 0 To _
+        tiko_Documents(documentIndex).breakpoint_count - 1
+        For secondIndex As Integer = firstIndex + 1 To _
+            tiko_Documents(documentIndex).breakpoint_count - 1
+            If tiko_Documents(documentIndex).breakpoint_offsets(secondIndex) < _
+               tiko_Documents(documentIndex).breakpoint_offsets(firstIndex) Then
+                Swap tiko_Documents(documentIndex).breakpoint_offsets(firstIndex), _
+                    tiko_Documents(documentIndex).breakpoint_offsets(secondIndex)
+            End If
+        Next secondIndex
+    Next firstIndex
+
+End Sub
+
+
+Private Sub tiko_LoadProjectFoldpoints( _
+    ByVal documentIndex As Integer, ByVal foldText As String _
+)
+
+    Dim As Integer tokenStart = 1
+    Dim As Integer headerOffset
+    Dim As Integer endOffset
+    Dim As String procedureKind
+
+    If documentIndex < 0 OrElse documentIndex >= tiko_DocumentCount Then Exit Sub
+    tiko_Documents(documentIndex).fold_count = 0
+
+    While tokenStart <= Len(foldText) AndAlso _
+          tiko_Documents(documentIndex).fold_count < TIKO_MAX_FOLD_POINTS
+        Dim As Integer separatorPosition = InStr(tokenStart, foldText, ",")
+        Dim As String tokenText
+        If separatorPosition = 0 Then
+            tokenText = Mid(foldText, tokenStart)
+            tokenStart = Len(foldText) + 1
+        Else
+            tokenText = Mid( _
+                foldText, tokenStart, separatorPosition - tokenStart _
+            )
+            tokenStart = separatorPosition + 1
+        End If
+
+        If Trim(tokenText) <> "" Then
+            Dim As Double parsedLine = Val(Trim(tokenText))
+            Dim As Integer lineCount = tiko_LineNumberAt( _
+                tiko_Documents(documentIndex).text, _
+                Len(tiko_Documents(documentIndex).text) _
+            )
+            If parsedLine >= 0 AndAlso parsedLine < lineCount Then
+                Dim As Integer lineOffset = tiko_LineOffsetForIndex( _
+                    tiko_Documents(documentIndex).text, CInt(parsedLine) _
+                )
+                tiko_FindFoldAtPosition( _
+                    tiko_Documents(documentIndex).text, lineOffset, _
+                    headerOffset, endOffset, procedureKind _
+                )
+                If headerOffset = lineOffset AndAlso endOffset > lineOffset Then
+                    Dim As Integer duplicateFound
+                    For foldIndex As Integer = 0 To _
+                        tiko_Documents(documentIndex).fold_count - 1
+                        If tiko_Documents(documentIndex).fold_offsets( _
+                            foldIndex _
+                        ) = headerOffset Then
+                            duplicateFound = -1
+                            Exit For
+                        End If
+                    Next foldIndex
+                    If duplicateFound = 0 Then
+                        Dim As Integer foldIndex = _
+                            tiko_Documents(documentIndex).fold_count
+                        tiko_Documents(documentIndex).fold_offsets(foldIndex) = _
+                            headerOffset
+                        tiko_Documents(documentIndex).fold_end_offsets( _
+                            foldIndex _
+                        ) = endOffset
+                        tiko_Documents(documentIndex).fold_count += 1
+                    End If
+                End If
+            End If
+        End If
+    Wend
+
+    tiko_RebuildFoldPoints( _
+        tiko_Documents(documentIndex), tiko_Documents(documentIndex).text _
+    )
+
+End Sub
+
+
 Private Function tiko_ProjectRelativePath( _
     ByVal projectFilename As String, ByVal sourceFilename As String _
 ) As String
@@ -421,12 +726,41 @@ Private Sub tiko_ClearProjectEntry(ByRef entry As TikoProjectEntry)
 
     entry.filename = ""
     entry.file_type = ""
+    entry.build_profile_id = ""
     entry.bookmarks = ""
+    entry.breakpoints = ""
+    entry.foldpoints = ""
     entry.tab_visible = 0
     entry.first_line = 0
     entry.position = 0
+    entry.cursor_virtual_space = 0
 
 End Sub
+
+
+Private Function tiko_ProjectVirtualSpaceNumber( _
+    ByVal valueText As String _
+) As Integer
+
+    Dim As Integer digitValue
+    Dim As Integer parsedValue
+
+    valueText = Trim(valueText)
+    If valueText = "" Then Return 0
+
+    For characterIndex As Integer = 1 To Len(valueText)
+        digitValue = Asc(Mid(valueText, characterIndex, 1)) - Asc("0")
+        If digitValue < 0 OrElse digitValue > 9 Then Return 0
+
+        If parsedValue > _
+           (TEXTBOX_MAX_VIRTUAL_SPACE - digitValue) \ 10 Then _
+            Return TEXTBOX_MAX_VIRTUAL_SPACE
+        parsedValue = parsedValue * 10 + digitValue
+    Next characterIndex
+
+    Return parsedValue
+
+End Function
 
 
 Private Sub tiko_AddProjectDocument( _
@@ -434,9 +768,12 @@ Private Sub tiko_AddProjectDocument( _
 )
 
     Dim As Integer fileLineEnding
-    Dim As Integer fileHasUtf8Bom
+    Dim As Integer fileEncoding
+    Dim As Integer entryFileType = _
+        tiko_ProjectFileTypeRole(Trim(entry.file_type))
     Dim As String errorText
     Dim As String fileText
+    Dim As String entryFileTypeId = Trim(entry.file_type)
     Dim As String sourcePath = tiko_ResolveProjectPath( _
         projectFilename, entry.filename _
     )
@@ -444,25 +781,48 @@ Private Sub tiko_AddProjectDocument( _
 
     If documentIndex >= TIKO_MAX_DOCUMENTS Then Exit Sub
     If entry.filename = "" Then Exit Sub
-
     With tiko_Documents(documentIndex)
         .path = sourcePath
         .title = tiko_GetBaseName(entry.filename)
+        .build_profile_id = ""
+        If tiko_ProjectActive = 0 Then
+            If tiko_FindBuildProfile(entry.build_profile_id) >= 0 Then
+                .build_profile_id = entry.build_profile_id
+            Else
+                .build_profile_id = tiko_DefaultDocumentBuildProfileId()
+            End If
+        End If
         .text = ""
         .saved_text = ""
         .cursor_pos = 0
+        .cursor_virtual_space = 0
         .vertical_scroll = 0
         .dirty = 0
-        .utf8_bom = 0
+        .file_encoding = TIKO_FILE_ENCODING_UTF8
+        .saved_file_encoding = TIKO_FILE_ENCODING_UTF8
         .line_ending = 0
-        .file_type = Val(entry.file_type)
+        .saved_line_ending = 0
+        .file_type = entryFileType
+        .file_type_id = IIf( _
+            entryFileTypeId <> "" AndAlso entryFileTypeId <> "0", _
+            entryFileTypeId, "" _
+        )
         .tab_visible = entry.tab_visible
+        .functions_collapsed = 0
+        .bookmarks_collapsed = 0
         .bookmark_count = 0
+        .breakpoint_count = 0
+        .fold_count = 0
+        .fold_header_cache_valid = 0
+        .fold_header_count = 0
+        .breakpoints = entry.breakpoints
+        .foldpoints = entry.foldpoints
         .is_missing = 0
     End With
+    tiko_DocumentCount += 1
 
     If sourcePath = "" OrElse tiko_ReadFile( _
-        sourcePath, fileText, errorText, fileHasUtf8Bom, fileLineEnding _
+        sourcePath, fileText, errorText, fileEncoding, fileLineEnding _
     ) = 0 Then
         tiko_Documents(documentIndex).is_missing = -1
         tiko_Documents(documentIndex).tab_visible = 0
@@ -470,17 +830,42 @@ Private Sub tiko_AddProjectDocument( _
     Else
         tiko_Documents(documentIndex).text = fileText
         tiko_Documents(documentIndex).saved_text = fileText
-        tiko_Documents(documentIndex).utf8_bom = fileHasUtf8Bom
+        tiko_Documents(documentIndex).file_encoding = fileEncoding
+        tiko_Documents(documentIndex).saved_file_encoding = fileEncoding
         tiko_Documents(documentIndex).line_ending = fileLineEnding
-        If tiko_Documents(documentIndex).file_type <= 0 Then _
+        tiko_Documents(documentIndex).saved_line_ending = fileLineEnding
+        tiko_Documents(documentIndex).cursor_pos = entry.position
+        tiko_Documents(documentIndex).cursor_virtual_space = _
+            entry.cursor_virtual_space
+        tiko_Documents(documentIndex).vertical_scroll = entry.first_line
+        Dim As Integer lineCount
+        For charPosition As Integer = 0 To Len(fileText) - 1
+            If fileText[charPosition] = 10 Then lineCount += 1
+        Next charPosition
+        If tiko_Documents(documentIndex).cursor_pos < 0 Then _
+            tiko_Documents(documentIndex).cursor_pos = 0
+        If tiko_Documents(documentIndex).cursor_pos > Len(fileText) Then _
+            tiko_Documents(documentIndex).cursor_pos = Len(fileText)
+        If tiko_Documents(documentIndex).cursor_virtual_space < 0 Then _
+            tiko_Documents(documentIndex).cursor_virtual_space = 0
+        If tiko_Documents(documentIndex).cursor_virtual_space > _
+           TEXTBOX_MAX_VIRTUAL_SPACE Then _
+            tiko_Documents(documentIndex).cursor_virtual_space = _
+                TEXTBOX_MAX_VIRTUAL_SPACE
+        If tiko_ConfineCaretEnabled <> 0 Then _
+            tiko_Documents(documentIndex).cursor_virtual_space = 0
+        If tiko_Documents(documentIndex).vertical_scroll < 0 Then _
+            tiko_Documents(documentIndex).vertical_scroll = 0
+        If tiko_Documents(documentIndex).vertical_scroll > lineCount Then _
+            tiko_Documents(documentIndex).vertical_scroll = lineCount
+        If tiko_Documents(documentIndex).file_type <= 0 AndAlso _
+           tiko_Documents(documentIndex).file_type_id = "" Then _
             tiko_Documents(documentIndex).file_type = _
                 tiko_InferFileType(sourcePath)
-        tiko_Documents(documentIndex).cursor_pos = entry.position
-        tiko_Documents(documentIndex).vertical_scroll = entry.first_line
         tiko_LoadProjectBookmarks(documentIndex, entry.bookmarks)
+        tiko_LoadProjectBreakpoints(documentIndex, entry.breakpoints)
+        tiko_LoadProjectFoldpoints(documentIndex, entry.foldpoints)
     End If
-
-    tiko_DocumentCount += 1
 
 End Sub
 
@@ -502,6 +887,7 @@ Function tiko_LoadProjectFile(ByVal filename As String) As Integer
     Dim As String projectBuild
     Dim As String projectOther32
     Dim As String projectOther64
+    Dim As Integer projectManifest
     Dim As String projectCommandLine
     Dim As String projectNotes
     Dim As String keyText
@@ -578,6 +964,7 @@ Function tiko_LoadProjectFile(ByVal filename As String) As Integer
         Case "ProjectBuild": projectBuild = valueText
         Case "ProjectOther32": projectOther32 = valueText
         Case "ProjectOther64": projectOther64 = valueText
+        Case "ProjectManifest": projectManifest = IIf(valueText = "1", -1, 0)
         Case "ProjectCommandLine": projectCommandLine = valueText
         Case "ActiveTab": activeTab = Val(valueText)
         Case "File"
@@ -588,7 +975,12 @@ Function tiko_LoadProjectFile(ByVal filename As String) As Integer
         Case "TabIndex": currentEntry.tab_visible = IIf(Val(valueText) <> 0, -1, 0)
         Case "FirstLine": currentEntry.first_line = Val(valueText)
         Case "Position": currentEntry.position = Val(valueText)
+        Case "VirtualSpace"
+            currentEntry.cursor_virtual_space = _
+                tiko_ProjectVirtualSpaceNumber(valueText)
         Case "Bookmarks": currentEntry.bookmarks = valueText
+        Case "BreakPoints": currentEntry.breakpoints = valueText
+        Case "FoldPoints": currentEntry.foldpoints = valueText
         Case "FileEnd"
             If hasCurrentFile <> 0 Then
                 If entryCount >= TIKO_MAX_DOCUMENTS Then
@@ -608,13 +1000,18 @@ Function tiko_LoadProjectFile(ByVal filename As String) As Integer
         Return 0
     End If
 
-    tiko_DocumentCount = 0
-    tiko_ActiveDocument = -1
+    tiko_ClearDocumentRecords
     tiko_ProjectPath = filename
     tiko_ProjectName = tiko_GetBaseName(filename)
+    tiko_SessionActive = 0
+    tiko_SessionPath = ""
+    tiko_SessionName = ""
+    tiko_SessionBuildConfig = ""
+    tiko_SessionCommandLine = ""
     tiko_ProjectBuildId = projectBuild
     tiko_ProjectOther32 = projectOther32
     tiko_ProjectOther64 = projectOther64
+    tiko_ProjectManifestEnabled = projectManifest
     tiko_ProjectCommandLine = projectCommandLine
     tiko_ProjectNotes = projectNotes
     tiko_ProjectMissingCount = 0
@@ -626,16 +1023,12 @@ Function tiko_LoadProjectFile(ByVal filename As String) As Integer
     Next entryIndex
     projectMissingCount = tiko_ProjectMissingCount
 
-    For categoryIndex As Integer = 0 To 4
-        tiko_CategoryExpanded(categoryIndex) = 0
-    Next categoryIndex
-    tiko_CategoryExpanded(0) = -1
-    tiko_CategoryExpanded(1) = -1
-    tiko_CategoryExpanded(4) = -1
+    tiko_ResetExplorerCategoryExpansion(-1)
 
     currentTab = 0
     For documentIndex As Integer = 0 To tiko_DocumentCount - 1
-        If tiko_Documents(documentIndex).tab_visible = 0 Then Continue For
+        If tiko_Documents(documentIndex).is_missing <> 0 OrElse _
+           tiko_Documents(documentIndex).tab_visible = 0 Then Continue For
         If currentTab = activeTab Then
             tiko_ActiveDocument = documentIndex
             Exit For
@@ -645,23 +1038,19 @@ Function tiko_LoadProjectFile(ByVal filename As String) As Integer
 
     If tiko_ActiveDocument < 0 Then
         For documentIndex As Integer = 0 To tiko_DocumentCount - 1
-            If tiko_Documents(documentIndex).is_missing <> 0 Then Continue For
-            tiko_Documents(documentIndex).tab_visible = -1
+            If tiko_Documents(documentIndex).is_missing <> 0 OrElse _
+               tiko_Documents(documentIndex).tab_visible = 0 Then Continue For
             tiko_ActiveDocument = documentIndex
             Exit For
         Next documentIndex
     End If
 
-    If tiko_DocumentCount = 0 Then
-        tiko_CreateDocument
-        tiko_Documents(0).file_type = 1
-        tiko_Documents(0).tab_visible = -1
-    Elseif tiko_ActiveDocument < 0 Then
-        tiko_ActiveDocument = 0
-        tiko_Documents(0).tab_visible = -1
+    If tiko_ActiveDocument >= 0 Then
+        tiko_DisplayDocument(tiko_ActiveDocument)
+    Else
+        tiko_ClearDocumentView
     End If
 
-    tiko_DisplayDocument(tiko_ActiveDocument)
     tiko_RefreshDocumentList
     tiko_UpdateWindowTitle
     If tiko_OutputPage = 4 Then tiko_ShowOutputPage(4)
@@ -673,6 +1062,7 @@ Function tiko_LoadProjectFile(ByVal filename As String) As Integer
         tiko_SetStatus("Opened project " & tiko_ProjectName)
     End If
 
+    tiko_RecordWorkspace(filename, -1)
     Return -1
 
 End Function
@@ -701,11 +1091,40 @@ Private Function tiko_ProjectBookmarksText( _
 End Function
 
 
+Private Function tiko_ProjectBreakpointsText( _
+    ByVal documentIndex As Integer _
+) As String
+
+    If documentIndex < 0 OrElse documentIndex >= tiko_DocumentCount Then _
+        Return ""
+    If tiko_Documents(documentIndex).is_missing <> 0 Then _
+        Return tiko_Documents(documentIndex).breakpoints
+    Return tiko_BreakpointListText(tiko_Documents(documentIndex))
+
+End Function
+
+
+Private Function tiko_ProjectFoldpointsText( _
+    ByVal documentIndex As Integer _
+) As String
+
+    If documentIndex < 0 OrElse documentIndex >= tiko_DocumentCount Then _
+        Return ""
+    If tiko_Documents(documentIndex).is_missing <> 0 Then _
+        Return tiko_Documents(documentIndex).foldpoints
+    Return tiko_FoldListText( _
+        tiko_Documents(documentIndex), tiko_Documents(documentIndex).text _
+    )
+
+End Function
+
+
 Function tiko_SaveProjectFile(ByVal filename As String) As Integer
 
     Dim As Integer activeTab = 0
     Dim As Integer fileType
     Dim As String errorText
+    Dim As String fileTypeId
     Dim As String projectText
     Dim As String relativePath
     Dim As String sourceLineEnding = Chr(13) & Chr(10)
@@ -726,6 +1145,8 @@ Function tiko_SaveProjectFile(ByVal filename As String) As Integer
     projectText &= "ProjectBuild=" & tiko_ProjectBuildId & sourceLineEnding
     projectText &= "ProjectOther32=" & tiko_ProjectOther32 & sourceLineEnding
     projectText &= "ProjectOther64=" & tiko_ProjectOther64 & sourceLineEnding
+    ' Older Tiko readers ignore this optional native project preference.
+    projectText &= "ProjectManifest=" & IIf(tiko_ProjectManifestEnabled <> 0, "1", "0") & sourceLineEnding
     projectText &= "ProjectCommandLine=" & tiko_ProjectCommandLine & sourceLineEnding
     projectText &= "ActiveTab=" & LTrim(Str(activeTab)) & sourceLineEnding
 
@@ -734,23 +1155,34 @@ Function tiko_SaveProjectFile(ByVal filename As String) As Integer
         relativePath = tiko_ProjectRelativePath( _
             filename, tiko_Documents(documentIndex).path _
         )
-        fileType = tiko_Documents(documentIndex).file_type
-        If fileType < 1 OrElse fileType > 5 Then _
-            fileType = tiko_InferFileType(tiko_Documents(documentIndex).path)
+        fileTypeId = tiko_DocumentFileTypeId(documentIndex)
+        If fileTypeId = "" OrElse fileTypeId = "0" Then
+            fileType = tiko_Documents(documentIndex).file_type
+            If fileType < 1 OrElse fileType > 5 Then _
+                fileType = tiko_InferFileType( _
+                    tiko_Documents(documentIndex).path _
+                )
+            fileTypeId = LTrim(Str(fileType))
+        End If
         projectText &= "File=" & relativePath & sourceLineEnding
-        projectText &= "FileType=" & LTrim(Str(fileType)) & sourceLineEnding
+        projectText &= "FileType=" & fileTypeId & sourceLineEnding
         projectText &= "TabIndex=" & _
             IIf(tiko_Documents(documentIndex).tab_visible <> 0, "-1", "0") & _
             sourceLineEnding
         projectText &= "Bookmarks=" & _
             tiko_ProjectBookmarksText(documentIndex) & sourceLineEnding
-        projectText &= "BreakPoints=" & sourceLineEnding
-        projectText &= "FoldPoints=" & sourceLineEnding
+        projectText &= "BreakPoints=" & _
+            tiko_ProjectBreakpointsText(documentIndex) & sourceLineEnding
+        projectText &= "FoldPoints=" & _
+            tiko_ProjectFoldpointsText(documentIndex) & sourceLineEnding
         projectText &= "FirstLine=" & _
             LTrim(Str(tiko_Documents(documentIndex).vertical_scroll)) & _
             sourceLineEnding
         projectText &= "Position=" & _
             LTrim(Str(tiko_Documents(documentIndex).cursor_pos)) & _
+            sourceLineEnding
+        projectText &= "VirtualSpace=" & _
+            LTrim(Str(tiko_Documents(documentIndex).cursor_virtual_space)) & _
             sourceLineEnding
         projectText &= "FirstLine1=0" & sourceLineEnding
         projectText &= "Position1=0" & sourceLineEnding
@@ -782,6 +1214,7 @@ Function tiko_SaveProjectFile(ByVal filename As String) As Integer
     tiko_ProjectName = tiko_GetBaseName(filename)
     tiko_ProjectActive = -1
     tiko_ProjectMissingCount = 0
+    tiko_RecordWorkspace(filename, -1)
     tiko_UpdateWindowTitle
     tiko_SetStatus("Saved project " & tiko_ProjectName)
     Return -1
@@ -835,6 +1268,86 @@ Sub tiko_OpenProjectDialog()
 End Sub
 
 
+Sub tiko_OpenProjectAddFilesDialog()
+
+    Dim As Integer dialogHeight = 340
+    Dim As Integer dialogWidth = 400
+    Dim As Integer screenHeight
+    Dim As Integer screenWidth
+    Dim As String initialPath
+
+    If tiko_ProjectActive = 0 Then
+        tiko_SetStatus("There is no active project")
+        Return
+    End If
+    If tiko_ProjectPath = "" Then
+        tiko_SetStatus("Save the project before adding files")
+        Return
+    End If
+    If tiko_ActiveDialog <> 0 Then Return
+
+    initialPath = tiko_ProjectDirectory(tiko_ProjectPath)
+    If initialPath = "" Then initialPath = CurDir
+    backend_GetSize screenWidth, screenHeight
+    tiko_ActiveDialog = filedialog_CreateAtPath( _
+        "tiko_project_add_file_dialog", _
+        (screenWidth - dialogWidth) \ 2, _
+        (screenHeight - dialogHeight) \ 2, initialPath _
+    )
+    If tiko_ActiveDialog <> 0 Then
+        tiko_ActiveDialogKind = TIKO_DIALOG_PROJECT_ADD_FILE
+        gui_AddWidget(tiko_ActiveDialog)
+    End If
+
+End Sub
+
+
+Sub tiko_AddProjectFile(ByVal filename As String)
+
+    Dim As Integer categoryIndex
+    Dim As Integer documentIndex
+    Dim As TikoProjectEntry entry
+
+    If tiko_ProjectActive = 0 OrElse tiko_ProjectPath = "" Then Return
+    If filename = "" Then Return
+    If InStr(filename, Chr(10)) <> 0 OrElse _
+       InStr(filename, Chr(13)) <> 0 Then
+        tiko_SetStatus("A project source path contains a line break")
+        Return
+    End If
+    If tiko_IsPathOpen(filename, -1) <> 0 Then
+        tiko_SetStatus("That file is already in the project")
+        Return
+    End If
+    If tiko_DocumentCount >= TIKO_MAX_DOCUMENTS Then
+        tiko_SetStatus("The project file limit is 256")
+        Return
+    End If
+
+    tiko_ClearProjectEntry(entry)
+    entry.filename = filename
+    entry.file_type = LTrim(Str(tiko_InferFileType(filename)))
+    entry.tab_visible = 0
+    documentIndex = tiko_DocumentCount
+    tiko_AddProjectDocument(entry, tiko_ProjectPath)
+
+    categoryIndex = tiko_ExplorerCategoryFind( _
+        tiko_DocumentFileTypeId(documentIndex) _
+    )
+    If categoryIndex >= 1 AndAlso _
+       categoryIndex < tiko_ExplorerCategoryCount Then
+        tiko_CategoryExpanded(categoryIndex) = -1
+    End If
+    tiko_RefreshDocumentList
+    tiko_ResizeWidgets
+
+    If tiko_SaveProjectFile(tiko_ProjectPath) <> 0 Then _
+        tiko_SetStatus("Added " & tiko_Documents(documentIndex).title & _
+            " to project " & tiko_ProjectName)
+
+End Sub
+
+
 Sub tiko_SaveProject()
 
     If tiko_ProjectActive = 0 Then
@@ -846,6 +1359,141 @@ Sub tiko_SaveProject()
         Return
     End If
     tiko_SaveProjectFile(tiko_ProjectPath)
+
+End Sub
+
+
+Function tiko_ProjectFileTypeName(ByVal fileType As Integer) As String
+
+    Select Case fileType
+    Case 1: Return "Main"
+    Case 2: Return "Module"
+    Case 3: Return "Normal"
+    Case 4: Return "Resource"
+    Case 5: Return "Header"
+    End Select
+
+    Return "Normal"
+
+End Function
+
+
+Function tiko_ProjectFileTypeRole( _
+    ByRef fileTypeId As Const String _
+) As Integer
+
+    Select Case fileTypeId
+    Case "1": Return 1
+    Case "2": Return 2
+    Case "3": Return 3
+    Case "4": Return 4
+    Case "5": Return 5
+    End Select
+
+    Return 0
+
+End Function
+
+
+Function tiko_ProjectFileTypeNameById( _
+    ByRef fileTypeId As Const String _
+) As String
+
+    Dim As Integer categoryIndex = tiko_ExplorerCategoryFind(fileTypeId)
+    If categoryIndex >= 0 Then _
+        Return tiko_ExplorerCategories(categoryIndex).description
+    Dim As Integer fileType = tiko_ProjectFileTypeRole(fileTypeId)
+    If fileType > 0 Then Return tiko_ProjectFileTypeName(fileType)
+    If fileTypeId <> "" Then Return fileTypeId
+    Return tiko_ProjectFileTypeName(3)
+
+End Function
+
+
+Private Function tiko_NormalProjectFileTypeId( _
+    ByRef excludedId As Const String _
+) As String
+
+    Dim As Integer categoryIndex = tiko_ExplorerCategoryFind("3")
+    If categoryIndex > 0 AndAlso _
+       tiko_ExplorerCategories(categoryIndex).fileTypeId <> excludedId Then _
+        Return tiko_ExplorerCategories(categoryIndex).fileTypeId
+    Return "3"
+
+End Function
+
+
+Sub tiko_SetProjectFileTypeCategory(ByVal categoryIndex As Integer)
+
+    Dim As Integer originalTypes(0 To TIKO_MAX_DOCUMENTS - 1)
+    Dim As String originalTypeIds(0 To TIKO_MAX_DOCUMENTS - 1)
+    Dim As Integer targetRole
+    Dim As String targetId
+    Dim As String normalId
+
+    If tiko_ProjectActive = 0 Then Return
+    If categoryIndex < 1 OrElse _
+       categoryIndex >= tiko_ExplorerCategoryCount Then Return
+    If tiko_ActiveDocument < 0 OrElse _
+       tiko_ActiveDocument >= tiko_DocumentCount Then Return
+    targetId = tiko_ExplorerCategories(categoryIndex).fileTypeId
+    targetRole = tiko_ProjectFileTypeRole(targetId)
+    If tiko_DocumentFileTypeId(tiko_ActiveDocument) = targetId AndAlso _
+       (targetRole = 0 OrElse _
+        tiko_Documents(tiko_ActiveDocument).file_type = targetRole) Then Return
+
+    For documentIndex As Integer = 0 To tiko_DocumentCount - 1
+        originalTypes(documentIndex) = tiko_Documents(documentIndex).file_type
+        originalTypeIds(documentIndex) = _
+            tiko_Documents(documentIndex).file_type_id
+    Next documentIndex
+
+    ' A project has one Main file and one Resource file. Moving either role
+    ' keeps the previous document in the project as a Normal file.
+    If targetRole = 1 OrElse targetRole = 4 Then
+        normalId = tiko_NormalProjectFileTypeId(targetId)
+        For documentIndex As Integer = 0 To tiko_DocumentCount - 1
+            If documentIndex = tiko_ActiveDocument Then Continue For
+            If tiko_Documents(documentIndex).file_type = targetRole Then
+                tiko_Documents(documentIndex).file_type = 3
+                tiko_Documents(documentIndex).file_type_id = normalId
+            End If
+        Next documentIndex
+    End If
+
+    tiko_Documents(tiko_ActiveDocument).file_type = targetRole
+    tiko_Documents(tiko_ActiveDocument).file_type_id = targetId
+    tiko_RefreshDocumentList
+
+    If tiko_ProjectPath <> "" Then
+        If tiko_SaveProjectFile(tiko_ProjectPath) = 0 Then
+            For documentIndex As Integer = 0 To tiko_DocumentCount - 1
+                tiko_Documents(documentIndex).file_type = _
+                    originalTypes(documentIndex)
+                tiko_Documents(documentIndex).file_type_id = _
+                    originalTypeIds(documentIndex)
+            Next documentIndex
+            tiko_RefreshDocumentList
+            Return
+        End If
+    End If
+
+    tiko_SetStatus( _
+        "Set project file type to " & _
+            tiko_ProjectFileTypeNameById(targetId) _
+    )
+
+End Sub
+
+
+Sub tiko_SetProjectFileType(ByVal fileType As Integer)
+
+    Dim As Integer categoryIndex
+
+    If fileType < 1 OrElse fileType > 5 Then Return
+    categoryIndex = tiko_ExplorerCategoryFind(LTrim(Str(fileType)))
+    If categoryIndex >= 1 Then _
+        tiko_SetProjectFileTypeCategory(categoryIndex)
 
 End Sub
 
@@ -884,24 +1532,10 @@ Sub tiko_NewProject()
         End If
     Next documentIndex
 
-    tiko_DocumentCount = 0
-    tiko_ActiveDocument = -1
-    tiko_ProjectPath = ""
-    tiko_ProjectName = ""
-    tiko_ProjectBuildId = ""
-    tiko_ProjectOther32 = ""
-    tiko_ProjectOther64 = ""
-    tiko_ProjectCommandLine = ""
-    tiko_ProjectNotes = ""
-    tiko_ProjectMissingCount = 0
-    tiko_ProjectActive = -1
-    tiko_CreateDocument
-    tiko_Documents(0).file_type = 1
-    tiko_SaveProjectAs
-    If tiko_OutputPage = 4 Then tiko_ShowOutputPage(4)
+    If tiko_ActiveDialog <> 0 Then Return
+    tiko_OpenNewProjectOptions
 
 End Sub
-
 
 Sub tiko_CloseProject()
 
@@ -914,18 +1548,25 @@ Sub tiko_CloseProject()
         End If
     Next documentIndex
 
-    tiko_DocumentCount = 0
-    tiko_ActiveDocument = -1
+    tiko_ClearDocumentRecords
     tiko_ProjectActive = 0
+    tiko_ResetExplorerCategoryExpansion(0)
     tiko_ProjectPath = ""
     tiko_ProjectName = ""
     tiko_ProjectBuildId = ""
     tiko_ProjectOther32 = ""
     tiko_ProjectOther64 = ""
+    tiko_ProjectManifestEnabled = 0
     tiko_ProjectCommandLine = ""
     tiko_ProjectNotes = ""
     tiko_ProjectMissingCount = 0
-    tiko_CreateDocument
+    tiko_SessionActive = 0
+    tiko_SessionPath = ""
+    tiko_SessionName = ""
+    tiko_SessionBuildConfig = ""
+    tiko_SessionCommandLine = ""
+    tiko_ClearLastWorkspace
+    tiko_ClearDocumentView
     If tiko_OutputPage = 4 Then tiko_ShowOutputPage(4)
     tiko_SetStatus("Project closed")
 

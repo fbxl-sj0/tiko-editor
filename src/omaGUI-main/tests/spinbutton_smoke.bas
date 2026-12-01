@@ -6,12 +6,13 @@
 
     Purpose:
 
-        Verify bounded SpinButton pointer, keyboard, callback, and wrap logic.
+        Verify SpinButton input, callbacks, wrapping, and endpoint arithmetic.
 
     Responsibilities:
 
         - exercise both orientations with deterministic input
         - verify endpoint wrapping and rejected invalid values
+        - exercise large increments at signed Integer bounds
         - render and destroy the widget through the normal GUI registry
 
     This file intentionally does NOT contain:
@@ -19,6 +20,9 @@
         - native desktop-window interaction
         - application-specific SpinDemo state
         - screenshot comparisons
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #lang "fb"
@@ -70,6 +74,40 @@ End If
 gui_AddWidget vertical_spin
 gui_AddWidget horizontal_spin
 
+' Descending Min/Max values retain their property order while sharing the
+' numeric widget's sorted bounds for clamping, stepping, and wrapping.
+Dim As Widget Ptr descending_spin = spinbutton_Create( _
+    "descending_spin", 10, 70, 24, 48, 5, 1, 3 _
+)
+If descending_spin = 0 Then
+    Print "FAIL descending range constructor"
+    failure_count += 1
+Else
+    If spinbutton_Step(descending_spin, 1) = 0 OrElse _
+       spinbutton_GetValue(descending_spin) <> 4 OrElse _
+       spinbutton_Step(descending_spin, 1) = 0 OrElse _
+       spinbutton_GetValue(descending_spin) <> 5 OrElse _
+       spinbutton_Step(descending_spin, 1) = 0 OrElse _
+       spinbutton_GetValue(descending_spin) <> 1 OrElse _
+       spinbutton_Step(descending_spin, -1) = 0 OrElse _
+       spinbutton_GetValue(descending_spin) <> 5 Then
+        Print "FAIL descending range step and wrap"
+        failure_count += 1
+    End If
+    If spinbutton_SetValue(descending_spin, 0) <> 0 OrElse _
+       spinbutton_SetValue(descending_spin, 6) <> 0 OrElse _
+       spinbutton_GetValue(descending_spin) <> 5 OrElse _
+       spinbutton_SetRange(descending_spin, 4, 2) = 0 OrElse _
+       spinbutton_GetValue(descending_spin) <> 4 OrElse _
+       spinbutton_SetRange(descending_spin, 5, 1) = 0 OrElse _
+       spinbutton_GetValue(descending_spin) <> 4 Then
+        Print "FAIL descending range validation and clamp"
+        failure_count += 1
+    End If
+    spinbutton_Destroy descending_spin
+    Delete descending_spin
+End If
+
 input_MockMouse 20, 18, 1
 gui_UpdateAll
 input_MockMouse 20, 18, 0
@@ -100,7 +138,10 @@ End If
 
 If spinbutton_SetValue(vertical_spin, 3) <> 0 OrElse _
    spinbutton_GetValue(vertical_spin) <> 2 OrElse _
-   spinbutton_SetRange(vertical_spin, 5, 4) <> 0 Then
+   spinbutton_SetRange(vertical_spin, 5, 4) = 0 OrElse _
+   spinbutton_GetValue(vertical_spin) <> 4 OrElse _
+   spinbutton_SetRange(vertical_spin, 0, 2) = 0 OrElse _
+   spinbutton_GetValue(vertical_spin) <> 2 Then
     Print "FAIL invalid API input rejection"
     failure_count += 1
 End If
@@ -148,6 +189,41 @@ If spinbutton_Step(vertical_spin, 1) <> 0 OrElse _
    spinbutton_Step(vertical_spin, 2) <> 0 Then failure_count += 1
 vertical_spin->enabled = -1
 
+' Exercise the full native Integer range. On 64-bit builds these steps would
+' overflow a signed LongInt if the endpoint check happened after addition.
+Dim As Integer integer_maximum
+If SizeOf(Integer) = 8 Then
+    integer_maximum = Cast(Integer, (Not CULngInt(0)) Shr 1)
+ElseIf SizeOf(Integer) = 4 Then
+    integer_maximum = &h7FFFFFFF
+Else
+    integer_maximum = &h7FFF
+End If
+Dim As Integer integer_minimum = -integer_maximum - 1
+Dim As Widget Ptr extreme_spin = spinbutton_Create( _
+    "extreme_spin", 0, 0, 20, 40, integer_minimum, integer_maximum, _
+    integer_maximum _
+)
+If extreme_spin = 0 Then
+    failure_count += 1
+Else
+    If spinbutton_SetStepHandler(extreme_spin, @spinSmoke_OnStep) = 0 OrElse _
+       spinbutton_SetIncrement(extreme_spin, integer_maximum) = 0 Then
+        failure_count += 1
+    Else
+        If spinbutton_Step(extreme_spin, 1) = 0 OrElse _
+           spinbutton_GetValue(extreme_spin) <> integer_minimum OrElse _
+           spin_step_count <> 5 OrElse spin_last_direction <> 1 Then _
+            failure_count += 1
+        If spinbutton_Step(extreme_spin, -1) = 0 OrElse _
+           spinbutton_GetValue(extreme_spin) <> integer_maximum OrElse _
+           spin_step_count <> 6 OrElse spin_last_direction <> -1 Then _
+            failure_count += 1
+    End If
+    spinbutton_Destroy extreme_spin
+    Delete extreme_spin
+End If
+
 ' A caller may destroy an unregistered widget inside its notification.
 Dim As Widget Ptr transient_spin = spinbutton_Create("transient", 0, 0, 20, 40, 0, 1, 0)
 If transient_spin = 0 Then
@@ -168,7 +244,7 @@ If failure_count <> 0 Then
     Print "spinbutton_smoke: "; failure_count; " failure(s)"
     End 1
 End If
-Print "spinbutton_smoke: PASS (input, repeat, direction, singleton, callback destruction)"
+Print "spinbutton_smoke: PASS (input, repeat, direction, endpoint overflow, callback destruction)"
 End 0
 
 /' end of spinbutton_smoke.bas '/

@@ -39,15 +39,15 @@ Backend clients can use
 `backend_PrintStyled(x, y, color, text, flags, font_id)` directly. The last argument
 defaults to `BACKEND_FONT_DEFAULT`. Zero flags delegate to the existing font
 renderer, preserving its pixels and fast path. Styled output uses the existing
-clip and alpha-aware pixel APIs. Invalid flags and positions outside the same
-bounded coordinate range used by the byte renderer produce no styled output.
+clip and alpha-aware pixel APIs. Invalid flags and positions outside the
+ordinary renderer's coordinate bounds produce no styled output.
 
-These are synthetic styles of the embedded printable-ASCII glyphs. Bold merges
-coverage with a one-pixel shift before blending; italic shifts upper rows one
-pixel per four rows above the baseline. Both retain the original advance width.
-Their extra ink can overhang a cell and is clipped by the normal widget client
-rectangle. Decorations use the face's common height, rather than each glyph's
-height, so descenders do not move the underline or strikeout between characters.
+Styled text shares the ordinary renderer's UTF-8 decoder, glyph bearings and
+advances. A zero-advance mark stays with its preceding cell. Bold merges
+coverage with a one-pixel shift before blending. Italic shifts upper rows one
+pixel per four rows above the baseline. The widget client rectangle clips any
+overhang. Underlines and strikeout follow each cell's advance and stay at the
+same height across spaces, accents and descenders.
 
 The API does not select operating-system fonts, load TrueType faces, change
 point sizes, or promise Windows font metrics. Glyph advance and editor layout
@@ -55,11 +55,9 @@ stay with the existing embedded face. The implementation remains native
 FreeBASIC and introduces no platform-specific font dependency or shared style
 state.
 
-`tests/textbox_style_smoke.bas` runs 106 checks on a gfxlib null-driver framebuffer.
-It verifies unchanged normal pixels, increased bold coverage, italic shape,
-level decorations, clipping, flag validation, retained editing/history state,
-password selection, and syntax-colored spans. Existing syntax, password,
-selection, history, input-limit, compact-editor, and bundled-font tests also
-passed when this API was added.
+`tests/textbox_style_smoke.bas` runs 116 checks on a gfxlib null-driver
+framebuffer. It verifies unchanged normal pixels, increased bold coverage,
+italic shape, UTF-8 glyph positions and underlining, clipping, flag validation,
+editing and history state, password selection, and syntax-colored spans.
 
 <!-- end of TEXT_STYLES.md -->

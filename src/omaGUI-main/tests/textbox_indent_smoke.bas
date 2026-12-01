@@ -8,6 +8,9 @@
         - reject invalid, read-only, single-line, and oversized edits atomically
     This file intentionally does NOT contain:
         - IDE menu policy, host clipboard access, or platform keyboard injection
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #lang "fb"

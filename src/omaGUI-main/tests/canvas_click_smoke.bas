@@ -3,7 +3,10 @@
     File: canvas_click_smoke.bas
     Purpose: Verify opt-in canvas clicks through the ordinary input manager.
     Responsibilities: Exercise capture, cancellation, occlusion, and default compatibility.
-    This file intentionally does NOT contain a platform pointer provider.
+    This file intentionally does NOT contain: a platform pointer provider.
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 #lang "fb"
 #define OMAGUI_IMPLEMENTATION

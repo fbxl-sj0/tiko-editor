@@ -19,6 +19,9 @@
         - correctness assertions
         - native input or resize benchmarking
         - long-term performance baselines
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #Lang "fb"

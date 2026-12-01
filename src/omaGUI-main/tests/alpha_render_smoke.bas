@@ -14,12 +14,16 @@
         - prove imported graphic object alpha reaches its filled geometry
         - prove normal and scaled embedded text reaches the alpha renderer
         - prove fully transparent pixels preserve the destination
+        - prove batched GFX3 alpha pixels flush in drawing order
 
     This file intentionally does NOT contain:
 
         - indexed-color alpha expectations
         - screenshot comparison
         - interactive control tests
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #lang "fb"
@@ -91,6 +95,18 @@ End If
 backend_PSetAlpha 11, 10, RGB(255, 255, 255), 0
 If Point(11, 10) <> RGB(0, 0, 0) Then
     alphaRender_Fail "zero alpha changed its destination pixel", 2
+End If
+
+backend_BeginDrawBatch
+backend_PSetAlpha 14, 10, RGB(255, 0, 0), 128
+backend_Line 14, 10, 14, 10, RGB(0, 0, 255)
+backend_PSetAlpha 14, 10, RGB(0, 255, 0), 128
+backend_EndDrawBatch
+pixelValue = Point(14, 10)
+If alphaRender_Channel(pixelValue, 16) <> 0 OrElse _
+   alphaRender_Channel(pixelValue, 8) < 127 OrElse _
+   alphaRender_Channel(pixelValue, 0) < 126 Then
+    alphaRender_Fail "batched alpha pixels crossed an opaque draw boundary: " & Hex(pixelValue), 6
 End If
 
 graphicshape_DefaultOptions shapeOptions, GUI_SHAPE_RECTANGLE

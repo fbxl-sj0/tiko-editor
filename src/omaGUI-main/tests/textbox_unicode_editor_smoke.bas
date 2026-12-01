@@ -249,7 +249,8 @@ d->sel_start = 1
 d->sel_end = 1
 d->sel_start_virtual_space = 1
 d->sel_end_virtual_space = 3
-Require textbox_GetSelectedText(editor) = "  ", _
+Require textbox_GetSelectedText(editor) = "  " AndAlso _
+    textbox_GetSelectionLength(editor) = 2, _
     "virtual-only selection copies blank columns"
 Require textbox_ReplaceSelection(editor, "Q"), _
     "replace virtual-only selection"

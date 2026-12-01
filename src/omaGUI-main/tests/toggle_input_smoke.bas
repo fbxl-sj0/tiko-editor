@@ -8,6 +8,9 @@
         - exercise label clicks, release cancellation, keyboard, and bounds
     This file intentionally does NOT contain:
         - VBDOS value conversion, application events, or platform SDK calls
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #lang "fb"

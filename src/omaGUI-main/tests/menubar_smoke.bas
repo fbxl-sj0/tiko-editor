@@ -21,6 +21,9 @@
         - application command behavior
         - screenshot comparisons
         - platform-native menu calls
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #lang "fb"
@@ -199,6 +202,19 @@ Else
         failure_count += 1
     End If
 End If
+
+/' A stationary pointer on File must not undo Right-arrow navigation. '/
+menubar_SetOpenMenu bar_widget, file_menu
+input_MockMouse 20, 16, 0
+gui_UpdateAll
+input_MockKeyPress KEY_RIGHT
+gui_UpdateAll
+gui_UpdateAll
+If menubar_GetOpenMenu(bar_widget) <> edit_menu Then
+    Print "FAIL stationary pointer overrode keyboard heading"
+    failure_count += 1
+End If
+menubar_SetOpenMenu bar_widget, -1
 
 /'
     A pointer release on the first heading opens File. The first row begins

@@ -3,7 +3,10 @@
     File: listbox_selection_smoke.bas
     Purpose: Verify independent row selection and caret navigation.
     Responsibilities: Exercise simple/extended gestures and row lifetimes.
-    This file intentionally does NOT contain VB-specific event dispatch.
+    This file intentionally does NOT contain: VB-specific event dispatch.
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 #lang "fb"
 #define OMAGUI_PORTABLE_ONLY

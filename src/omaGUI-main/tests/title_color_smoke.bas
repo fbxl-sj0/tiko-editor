@@ -4,7 +4,10 @@
     Purpose: Verify classic palettes and native byte runs with framebuffer pixels.
     Responsibilities: Check ownership, clipping, semantic widget colors,
         theme isolation, restoration, and minimized-window titles.
-    This file intentionally does NOT contain VBDOS property conversion or input.
+    This file intentionally does NOT contain: VBDOS property conversion or input.
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 #lang "fb"
 #define OMAGUI_PORTABLE_ONLY

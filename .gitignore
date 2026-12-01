@@ -1,0 +1,40 @@
+# Build and test outputs. Binary assets already tracked for runtime support
+# remain tracked; these rules keep newly generated outputs out of Git.
+/bin/
+/build/
+*.exe
+*.dll
+*.so
+*.dylib
+*.o
+*.obj
+*.a
+*.lib
+*.pdb
+*.ilk
+*.exp
+*.map
+*.res
+*.d
+*.chw
+*.log
+*.err
+*.py[cod]
+__pycache__/
+
+# Per-user editor state and instance lock.
+/default.session
+/tiko_native.ini
+/tiko-instance.lock
+/settings/keybindings.ini
+/settings/settings.ini
+/settings/default.tiko
+
+# Generated native comparison captures. Keep the reference screenshots used
+# by the comparison tool, but do not commit their duplicate ZIP or outputs.
+/screenshots/native/
+/screenshots/tiko_shots.zip
+
+# Operating-system metadata.
+.DS_Store
+Thumbs.db

@@ -3,7 +3,10 @@
     File: listbox_columns_smoke.bas
     Purpose: Verify column layout through public list operations and input.
     Responsibilities: Check hit testing, scrolling, clipping and mode changes.
-    This file intentionally does NOT use Windows control or drawing APIs.
+    This file intentionally does NOT contain: Windows control or drawing API calls.
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 #lang "fb"
 #define OMAGUI_PORTABLE_ONLY
@@ -46,6 +49,16 @@ For item_index As Integer = 0 To 19
     Require listbox_InsertItem(rows, ""), "insert row"
 Next item_index
 gui_SynchronizeLayout
+Dim As Integer item_x, item_y, item_width, item_height
+Require listbox_GetItemBounds(rows, 0, item_x, item_y, item_width, item_height), "first visible item bounds"
+Require item_x = rows->ax AndAlso item_y = rows->ay AndAlso item_width = 120 AndAlso item_height = 16, "first cell geometry"
+Require listbox_GetItemBounds(rows, 5, item_x, item_y, item_width, item_height), "second column bounds"
+Require item_x = rows->ax + 120 AndAlso item_y = rows->ay + 16, "column cell geometry"
+Require listbox_GetItemBounds(rows, 19, item_x, item_y, item_width, item_height) = 0, "hidden row has no hit bounds"
+Require item_x = 0 AndAlso item_y = 0 AndAlso item_width = 0 AndAlso item_height = 0, "failed bounds clear coordinates"
+Require listbox_GetItemBounds(rows, -1, item_x, item_y, item_width, item_height) = 0, "negative row rejected"
+Require listbox_GetItemBounds(0, 0, item_x, item_y, item_width, item_height) = 0, "null list rejected"
+Require listbox_GetSelectedIndex(rows) = -1 AndAlso listbox_GetTopIndex(rows) = 0, "bounds do not select or reveal"
 gui_SetFocus rows
 ClickAt rows->ax + 124, rows->ay + 20
 Require listbox_GetSelectedIndex(rows) = 5, "pointer reaches second column row one"

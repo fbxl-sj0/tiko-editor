@@ -28,8 +28,8 @@ Private Dim Shared As Integer metricsSmokeTrackPositions
 Private Dim Shared As Integer metricsSmokeEditApplied
 
 Private Sub Fail(ByRef messageText As Const String)
-    Print "textbox metrics smoke failed: "; messageText
     backend_Exit
+    Print "textbox metrics smoke failed: "; messageText
     End 1
 End Sub
 
@@ -87,6 +87,8 @@ If textData->total_visual_lines <> METRICS_SMOKE_LINE_COUNT \ 2 Then _
 If textData->metrics_row_count < 30 OrElse _
    textData->metrics_row_count > 32 Then Fail "checkpoint count"
 If metricsSmokeCallbackErrors <> 0 Then Fail "initial callback line positions"
+If textData->metrics_change_serial <> textData->change_serial Then _
+    Fail "initial metrics source revision"
 
 metricsSmokeCallbackCalls = 0
 If textbox_VisualLineForPosition( _
@@ -108,11 +110,17 @@ If metricsSmokeCallbackCalls > 1500 Then Fail "row lookup did not use checkpoint
 
 If textbox_SetCursorPosition(editor, METRICS_SMOKE_EDIT_LINE * 2) = 0 Then _
     Fail "caret placement before edit"
+Dim As Integer previousMaximumWidth = textData->metrics_maximum_width
 metricsSmokeTrackPositions = 0
 If textbox_InsertAtSelection(editor, "z") = 0 Then Fail "single-byte edit"
 metricsSmokeEditApplied = -1
 metricsSmokeTrackPositions = -1
 If Len(textData->text) <> Len(document) + 1 Then Fail "edited document length"
+gui_RenderAll
+If textData->metrics_change_serial <> textData->change_serial Then _
+    Fail "edited metrics source revision"
+If textData->metrics_maximum_width <= previousMaximumWidth Then _
+    Fail "edited line width was not remeasured"
 
 metricsSmokeCallbackCalls = 0
 If textbox_VisualLineForPosition( _
@@ -130,6 +138,51 @@ If metricsSmokeCallbackErrors <> 0 Then Fail "edited callback line positions"
 #If Not Defined(OMAGUI_DISABLE_ROW_INDEX)
 If metricsSmokeCallbackCalls > 1500 Then Fail "edited row lookup did not use checkpoints"
 #EndIf
+
+' Public TextBoxData replacements advance change_serial. A same-length write
+' must still trigger the exact-byte fallback before retained metrics are reused.
+Dim As Integer previousVisualLines = textData->total_visual_lines
+Dim As Integer finalTextByte = Len(textData->text) - 2
+If finalTextByte < 0 Then Fail "final source byte for revision check"
+metricsSmokeTrackPositions = 0
+textData->text[finalTextByte] = TEXTBOX_LINE_FEED
+textData->change_serial += 1
+gui_RenderAll
+If textData->metrics_change_serial <> textData->change_serial Then _
+    Fail "same-length replacement metrics revision"
+If textData->total_visual_lines <= previousVisualLines Then _
+    Fail "same-length replacement was not remeasured"
+
+' Cursor-location reads are common during source edits. Local text insertion
+' and same-row movement should carry the cached line/column forward without
+' rescanning the long prefix; newline boundaries retain the exact scan path.
+Dim As Integer lineNumber, columnNumber, documentEndLine
+If textbox_SetCursorPosition(editor, Len(textData->text)) = 0 OrElse _
+   textbox_GetLineColumn(editor, lineNumber, columnNumber) = 0 OrElse _
+   columnNumber <> 1 Then Fail "line/column at the document end"
+documentEndLine = lineNumber
+If textbox_InsertAtSelection(editor, "z") = 0 Then _
+    Fail "cached single-byte append"
+If textData->line_column_valid = 0 OrElse _
+   textData->line_column_change_serial <> textData->change_serial OrElse _
+   textData->line_column_line <> documentEndLine OrElse _
+   textData->line_column_column <> 2 Then _
+    Fail "same-row insertion did not retain cursor location"
+If textbox_InsertAtSelection( _
+    editor, Chr(TEXTBOX_CARRIAGE_RETURN) & Chr(TEXTBOX_LINE_FEED) _
+) = 0 Then Fail "cached CRLF append"
+If textData->line_column_valid = 0 OrElse _
+   textData->line_column_line <> documentEndLine + 1 OrElse _
+   textData->line_column_column <> 1 Then _
+    Fail "CRLF insertion changed cursor location"
+If textbox_SetCursorPosition(editor, Len(textData->text) - 2) = 0 OrElse _
+   textbox_GetLineColumn(editor, lineNumber, columnNumber) = 0 OrElse _
+   lineNumber <> documentEndLine OrElse columnNumber <> 2 Then _
+    Fail "cursor location before CRLF"
+If textbox_SetCursorPosition(editor, Len(textData->text) - 3) = 0 OrElse _
+   textbox_GetLineColumn(editor, lineNumber, columnNumber) = 0 OrElse _
+   lineNumber <> documentEndLine OrElse columnNumber <> 1 Then _
+    Fail "same-row backward cursor movement"
 
 gui_RemoveWidgetPtr editor
 backend_Exit

@@ -20,6 +20,9 @@
         - exhaustive widget behavior tests
         - visual screenshot comparisons
         - native window-resize automation
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #lang "fb"

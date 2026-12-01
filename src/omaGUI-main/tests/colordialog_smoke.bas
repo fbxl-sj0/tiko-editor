@@ -36,9 +36,13 @@
 #include once "omaGUI.bi"
 
 Dim As Widget Ptr dialog_widget
+Dim As Widget Ptr dialog_window
 Dim As Widget Ptr color_button
 Dim As Widget Ptr accept_button
 Dim As Integer failure_count
+Dim As ULong actual_color
+Dim As ULong dialog_foreground = colordialog_GetClassicColor(1)
+Dim As ULong dialog_background = colordialog_GetClassicColor(15)
 
 backend_Init 640, 480, -1
 gui_Init
@@ -60,12 +64,26 @@ If dialog_widget = 0 OrElse colordialog_GetSelectedIndex(dialog_widget) <> 3 The
     Print "FAIL color dialog construction"
     failure_count += 1
 Else
+    dialog_window = gui_FindWidget("color_smoke_window")
     color_button = gui_FindWidget("color_smoke_color_12")
     accept_button = gui_FindWidget("color_smoke_accept")
-    If color_button = 0 OrElse accept_button = 0 Then
+    If dialog_window = 0 OrElse color_button = 0 OrElse accept_button = 0 Then
         Print "FAIL generated color controls"
         failure_count += 1
     Else
+        If colordialog_SetColors( _
+            dialog_widget, dialog_foreground, dialog_background _
+        ) = 0 OrElse subwindow_GetClientColor( _
+            dialog_window, actual_color _
+        ) = 0 OrElse actual_color <> dialog_background OrElse _
+        label_GetTextColor( _
+            gui_FindWidget("color_smoke_selection"), actual_color _
+        ) = 0 OrElse actual_color <> dialog_foreground OrElse _
+        button_GetBackgroundColor(accept_button, actual_color) = 0 OrElse _
+        actual_color <> dialog_background Then
+            Print "FAIL dialog color override"
+            failure_count += 1
+        End If
         button_Activate color_button
         button_Activate accept_button
         If colordialog_GetSelectedIndex(dialog_widget) <> 12 OrElse _

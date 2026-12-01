@@ -18,6 +18,9 @@
         - JRPG editor-specific layout rules
         - interactive input or visual approval
         - application data loading
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #lang "fb"

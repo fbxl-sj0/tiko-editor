@@ -6,6 +6,7 @@
         - retain presses, releases, repeats, bytes, and exact chord order
         - check masks, copy ownership, bounds, overflow, and screen handoff
         - exercise native FB.Event translation without operating-system injection
+        - consume action edges without losing held state, text, or raw repeats
     Targets:
 
         The FreeBASIC compiler and host selected by the omaGUI smoke-test suite.
@@ -62,6 +63,9 @@ keyEvents_Require input_MockKeyEvent(INPUT_KEY_EVENT_RELEASE, FB.SC_A, 255, 0), 
 keyEvents_Require input_MockKeyEvent(INPUT_KEY_EVENT_PRESS, FB.SC_A, 97, INPUT_MODIFIER_ALT), __LINE__
 keyEvents_Require input_MockKeyEvent(INPUT_KEY_EVENT_REPEAT, FB.SC_A, 97, INPUT_MODIFIER_ALT), __LINE__
 input_Update
+keyEvents_Require input_FrameActivity() <> 0, __LINE__
+keyEvents_Require _
+    (input_FrameActivityFlags() And INPUT_ACTIVITY_KEYBOARD) <> 0, __LINE__
 keyEvents_Require input_KeyEventCount() = 4, __LINE__
 keyEvents_Check 0, INPUT_KEY_EVENT_PRESS, FB.SC_A, 1, INPUT_MODIFIER_CONTROL
 keyEvents_Check 1, INPUT_KEY_EVENT_RELEASE, FB.SC_A, 0, 0
@@ -92,6 +96,8 @@ keyEvents_Require input_ReadKeyEvent(-1, savedEvent) = 0, __LINE__
 keyEvents_Require input_ReadKeyEvent(4, savedEvent) = 0, __LINE__
 keyEvents_Require input_ReadKeyEvent(2147483647, savedEvent) = 0, __LINE__
 input_Update
+keyEvents_Require input_FrameActivity() = 0, __LINE__
+keyEvents_Require input_FrameActivityFlags() = 0, __LINE__
 keyEvents_Require input_KeyEventCount() = 0 AndAlso input_KeyPressEvent(FB.SC_A) = 0, __LINE__
 
 ' Existing short-press fixtures use the same queue. A real combined chord
@@ -225,7 +231,50 @@ input_MockKey(KEY_LEFT, 0)
 input_Update
 keyEvents_Require input_KeyPressed(KEY_LEFT) = 0 AndAlso _
     input_SetKeyEventMapping(-1, KEY_LEFT) = 0, __LINE__
+
+' Enter is not a printable text byte. A chat handler consuming Enter must
+' retain a final character collected in the same input frame.
 input_ResetForTest
-Print "key_events_smoke: PASS (ordered events, exact chords, native translation, bounds and handoff)"
+input_MockText "y" & Chr(13)
+input_MockKey KEY_RETURN, -1
+input_Update
+keyEvents_Require input_SetKeyEventMapping(KEY_RETURN, 0), __LINE__
+keyEvents_Require input_KeyPressEvent(KEY_RETURN) = 0 AndAlso _
+    input_PollTextInput() = "y", __LINE__
+' The mapping persists while Enter is held, without suppressing other text.
+input_MockText "z"
+input_Update
+keyEvents_Require input_KeyPressed(KEY_RETURN) = 0 AndAlso _
+    input_PollTextInput() = "z", __LINE__
+input_ResetForTest
+input_MockKey FB.SC_SPACE, -1
+input_MockText "q "
+input_Update
+keyEvents_Check 0, INPUT_KEY_EVENT_PRESS, FB.SC_SPACE, 0, 0
+keyEvents_Require input_ConsumeKeyPressEvent(FB.SC_SPACE), __LINE__
+keyEvents_Require input_KeyPressEvent(FB.SC_SPACE) = 0 AndAlso _
+    input_KeyPressed(FB.SC_SPACE) AndAlso input_PollTextInput() = "q ", __LINE__
+keyEvents_Check 0, INPUT_KEY_EVENT_PRESS, FB.SC_SPACE, 0, 0
+keyEvents_Require input_ConsumeKeyPressEvent(-1) = 0 AndAlso _
+    input_ConsumeKeyPressEvent(0) = 0 AndAlso input_ConsumeKeyPressEvent(256) = 0, __LINE__
+' A mapping rebuild must not bring an already consumed source edge back.
+keyEvents_Require input_SetKeyEventMapping(FB.SC_SPACE, KEY_RETURN), __LINE__
+keyEvents_Require input_KeyPressEvent(KEY_RETURN) = 0 AndAlso input_KeyPressed(KEY_RETURN), __LINE__
+keyEvents_Require input_MockKeyEvent(INPUT_KEY_EVENT_REPEAT, FB.SC_SPACE, 32), __LINE__
+input_MockText "q "
+input_Update
+keyEvents_Require input_PollTextInput() = "q " AndAlso input_KeyPressed(KEY_RETURN), __LINE__
+keyEvents_Check 0, INPUT_KEY_EVENT_REPEAT, FB.SC_SPACE, 32, 0
+keyEvents_Require input_MockKeyEvent(INPUT_KEY_EVENT_PRESS, FB.SC_SPACE, 32), __LINE__
+input_Update
+keyEvents_Require input_KeyPressEvent(KEY_RETURN), __LINE__
+keyEvents_Require input_ConsumeKeyPressEvent(KEY_RETURN), __LINE__
+keyEvents_Require input_KeyPressEvent(KEY_RETURN) = 0 AndAlso input_KeyPressed(KEY_RETURN), __LINE__
+keyEvents_Check 0, INPUT_KEY_EVENT_PRESS, FB.SC_SPACE, 32, 0
+input_MockKey FB.SC_SPACE, 0
+input_Update
+keyEvents_Check 0, INPUT_KEY_EVENT_RELEASE, FB.SC_SPACE, 0, 0
+input_ResetForTest
+Print "key_events_smoke: PASS (ordered events, exact chords, native translation, bounds, handoff and edge consumption)"
 
 ' end of key_events_smoke.bas

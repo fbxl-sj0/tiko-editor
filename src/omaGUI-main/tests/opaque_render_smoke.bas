@@ -1,10 +1,11 @@
 /'
     Project: omaGUI render tests
     File: opaque_render_smoke.bas
-    Purpose: Verify skipping painters covered by a later opaque window.
+    Purpose: Verify bounded scene replay and resolved-layout rendering.
     Responsibilities: Check clipping, ordering, callback lifetime and pixels.
     This file intentionally does NOT contain:
         dispatch input or alter application settings.
+        benchmark interactive desktop latency.
 
     Counters and opacity callbacks belong to the test's GUI thread. Results
     are printed after leaving graphics so reporting cannot change the scene.
@@ -85,6 +86,29 @@ Dim As Widget Ptr frontWidget = opaqueTest_Create(@opaqueTest_PaintFront, -1)
 opaqueTest_Render 0, 0, 320, 240
 opaqueTest_Record(opaqueTest_Draws(0) = 1 AndAlso opaqueTest_Draws(1) = 1, "unqualified windows preserve earlier painters")
 
+' The combined frame resolves geometry once before painting both layers.
+coverWidget->parent = backWidget
+backWidget->x = 11: backWidget->y = 17
+coverWidget->x = 23: coverWidget->y = 29
+gui_RenderAll
+opaqueTest_Record(coverWidget->ax = 34 AndAlso coverWidget->ay = 46, _
+    "combined render resolves parent-relative geometry")
+
+' Standalone layer entry points still resolve direct caller mutations.
+backWidget->x = 7: backWidget->y = 9
+coverWidget->x = 13: coverWidget->y = 15
+gui_RenderDesktop
+opaqueTest_Record(coverWidget->ax = 20 AndAlso coverWidget->ay = 24, _
+    "desktop render resolves current geometry")
+backWidget->x = 5: backWidget->y = 6
+coverWidget->x = 8: coverWidget->y = 10
+gui_RenderWindows
+opaqueTest_Record(coverWidget->ax = 13 AndAlso coverWidget->ay = 16, _
+    "window render resolves current geometry")
+coverWidget->parent = 0
+backWidget->x = 0: backWidget->y = 0
+coverWidget->x = 40: coverWidget->y = 40
+
 Dim As Any Ptr referenceImage = ImageCreate(320, 240, 0, 32)
 Dim As Any Ptr actualImage = ImageCreate(320, 240, 0, 32)
 If referenceImage = 0 OrElse actualImage = 0 Then
@@ -158,6 +182,21 @@ Cast(MenuData Ptr, popup->data)->parent_menu = popup
 opaqueTest_Render 42, 42, 5, 5
 opaqueTest_Record(opaqueTest_Draws(0) = 1, "owned submenu does not claim a separately painted surface")
 Cast(MenuData Ptr, popup->data)->parent_menu = 0
+
+' Studio can paint several clipped regions without resolving the same widget
+' geometry again for each one. The explicit-layout path must preserve pixels.
+ScreenLock
+backend_ResetClip
+backend_Clear RGB(29, 37, 43)
+gui_RenderAll
+Get (0, 0)-(319, 239), referenceImage
+backend_Clear RGB(29, 37, 43)
+gui_SynchronizeLayout
+gui_RenderAllResolved
+Get (0, 0)-(319, 239), actualImage
+ScreenUnlock 1, 0
+opaqueTest_Record(memcmp(referencePixels, actualPixels, imagePitch * imageHeight) = 0, _
+    "resolved-layout render matches the ordinary full-scene render")
 
 ImageDestroy referenceImage
 ImageDestroy actualImage

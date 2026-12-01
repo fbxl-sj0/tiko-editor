@@ -41,6 +41,8 @@ gui_SetFocus editor
 textbox_SetCursorPosition editor, 3
 pressAndRelease KEY_BACKSPACE
 require textbox_GetText(editor) = "ab", "released Backspace edits once"
+editor->update(editor)
+require textbox_GetText(editor) = "ab", "same-frame reentry cannot repeat a released Backspace"
 gui_UpdateAll
 require textbox_GetText(editor) = "ab", "old Backspace is not replayed"
 textbox_SetCursorPosition editor, 0

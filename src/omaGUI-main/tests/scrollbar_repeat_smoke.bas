@@ -8,6 +8,9 @@
         - cancel capture across parent visibility, enablement, and modal changes
     This file intentionally does NOT contain:
         - VBDOS event dispatch or platform-specific input injection
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #lang "fb"

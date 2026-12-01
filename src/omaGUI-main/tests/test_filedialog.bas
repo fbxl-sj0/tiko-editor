@@ -15,6 +15,7 @@
         - verify bounded caller-supplied dialog titles
         - exercise cancel, open, and save results through button input
         - verify removing a completed dialog clears modal state
+        - verify classic foreground and background overrides reach controls
 
     Targets:
 
@@ -41,9 +42,6 @@ Const FILE_DIALOG_TEST_WIDTH As Integer = 800
 Const FILE_DIALOG_TEST_HEIGHT As Integer = 600
 Const FILE_DIALOG_TEST_X As Integer = 50
 Const FILE_DIALOG_TEST_Y As Integer = 40
-Const FILE_DIALOG_TEST_OPEN_X As Integer = FILE_DIALOG_TEST_X + 220 + 4
-Const FILE_DIALOG_TEST_CANCEL_X As Integer = FILE_DIALOG_TEST_X + 310 + 4
-Const FILE_DIALOG_TEST_BUTTON_Y As Integer = FILE_DIALOG_TEST_Y + 292 + 4
 
 Sub fileDialogTest_Fail(ByVal messageText As String, ByVal exitCode As Integer)
     Print "file dialog test failed: "; messageText
@@ -66,9 +64,12 @@ Dim As Integer filteredFileCount
 Dim As String selectedFilename
 Dim As String sampleDirectory
 Dim As String tooManyPatterns
+Dim As ULong dialogForeground, dialogBackground, actualColor
 
 backend_Init FILE_DIALOG_TEST_WIDTH, FILE_DIALOG_TEST_HEIGHT, 1
 gui_Init()
+dialogForeground = colordialog_GetClassicColor(1)
+dialogBackground = colordialog_GetClassicColor(15)
 ' Headless rendering does not replace input polling. Isolate keyboard/text
 ' as well as pointer input before the first modal update.
 input_ResetForTest()
@@ -88,6 +89,20 @@ If dialogWidget->name <> "file_dialog_cancel" Then
 End If
 gui_UpdateAll()
 
+If filedialog_SetColors( _
+    dialogWidget, dialogForeground, dialogBackground _
+) = 0 OrElse subwindow_GetClientColor( _
+    filedialog_GetWindow(dialogWidget), actualColor _
+) = 0 OrElse actualColor <> dialogBackground OrElse _
+listbox_GetForegroundColor( _
+    Cast(FileDialogData Ptr, dialogWidget->data)->lst, actualColor _
+) = 0 OrElse actualColor <> dialogForeground OrElse _
+textbox_GetBackgroundColor( _
+    Cast(FileDialogData Ptr, dialogWidget->data)->filenameBox, actualColor _
+) = 0 OrElse actualColor <> dialogBackground Then
+    fileDialogTest_Fail "legacy color override did not reach dialog controls", 17
+End If
+
 If gui_IsModalOpen() = 0 Then
     fileDialogTest_Fail "open dialog was not created as modal", 1
 End If
@@ -99,7 +114,7 @@ If listData->item_count <= 0 OrElse listData->items(0) <> ".." Then
     fileDialogTest_Fail "directory list was not initialized", 2
 End If
 
-fileDialogTest_Click FILE_DIALOG_TEST_CANCEL_X, FILE_DIALOG_TEST_BUTTON_Y
+fileDialogTest_Click dialogData->btn_cancel->ax + 4, dialogData->btn_cancel->ay + 4
 
 If filedialog_GetResultState(dialogWidget) <> -1 Then
     fileDialogTest_Fail "cancel did not report a cancelled result", 3
@@ -139,11 +154,14 @@ gui_AddWidget dialogWidget
 dialogData = Cast(FileDialogData Ptr, dialogWidget->data)
 listData = Cast(ListBoxData Ptr, dialogData->lst->data)
 For itemIndex As Integer = 0 To listData->item_count - 1
+    Dim As String name_text = listData->items(itemIndex)
+    Dim As Integer tab_position = InStr(name_text, Chr(9))
+    If tab_position Then name_text = Left(name_text, tab_position - 1)
     If listData->items(itemIndex) <> ".." AndAlso _
        Left(listData->items(itemIndex), 1) <> "[" Then
         filteredFileCount += 1
-        If LCase(Right(listData->items(itemIndex), 5)) <> ".html" AndAlso _
-           LCase(Right(listData->items(itemIndex), 4)) <> ".txt" Then
+        If LCase(Right(name_text, 5)) <> ".html" AndAlso _
+           LCase(Right(name_text, 4)) <> ".txt" Then
             fileDialogTest_Fail "filter exposed a file outside its wildcard list", 6
         End If
     End If
@@ -158,6 +176,9 @@ End If
 listData = Cast(ListBoxData Ptr, dialogData->lst->data)
 filteredFileCount = 0
 For itemIndex As Integer = 0 To listData->item_count - 1
+    Dim As String name_text = listData->items(itemIndex)
+    Dim As Integer tab_position = InStr(name_text, Chr(9))
+    If tab_position Then name_text = Left(name_text, tab_position - 1)
     If listData->items(itemIndex) <> ".." AndAlso _
        Left(listData->items(itemIndex), 1) <> "[" Then
         filteredFileCount += 1
@@ -174,7 +195,8 @@ dialogWidget = filedialog_CreateSaveAtPath( _
 )
 gui_AddWidget dialogWidget
 gui_UpdateAll()
-fileDialogTest_Click FILE_DIALOG_TEST_OPEN_X, FILE_DIALOG_TEST_BUTTON_Y
+dialogData = Cast(FileDialogData Ptr, dialogWidget->data)
+fileDialogTest_Click dialogData->btn_ok->ax + 4, dialogData->btn_ok->ay + 4
 
 If filedialog_GetResultState(dialogWidget) <> 1 OrElse _
    Right(filedialog_GetSelectedFile(dialogWidget), Len("saved_test.bas")) <> _
@@ -199,10 +221,13 @@ selectedFileIndex = -1
 selectedFilename = ""
 
 For itemIndex As Integer = 0 To listData->item_count - 1
+    Dim As String name_text = listData->items(itemIndex)
+    Dim As Integer tab_position = InStr(name_text, Chr(9))
+    If tab_position Then name_text = Left(name_text, tab_position - 1)
     If listData->items(itemIndex) <> ".." AndAlso _
        Left(listData->items(itemIndex), 1) <> "[" Then
         selectedFileIndex = itemIndex
-        selectedFilename = listData->items(itemIndex)
+        selectedFilename = name_text
         Exit For
     End If
 Next itemIndex
@@ -212,7 +237,8 @@ If selectedFileIndex < 0 Then
 End If
 
 listData->selected_index = selectedFileIndex
-fileDialogTest_Click FILE_DIALOG_TEST_OPEN_X, FILE_DIALOG_TEST_BUTTON_Y
+dialogData = Cast(FileDialogData Ptr, dialogWidget->data)
+fileDialogTest_Click dialogData->btn_ok->ax + 4, dialogData->btn_ok->ay + 4
 
 If filedialog_GetResultState(dialogWidget) <> 1 OrElse _
    Right(LCase(filedialog_GetSelectedFile(dialogWidget)), _

@@ -24,6 +24,9 @@
         - platform clipboard dependencies
         - map Undo or Redo state
         - interactive window automation
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #define OMAGUI_IMPLEMENTATION

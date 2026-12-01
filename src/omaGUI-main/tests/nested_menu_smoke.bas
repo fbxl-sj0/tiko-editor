@@ -9,6 +9,7 @@
 
     Responsibilities:
         - verify ownership, cycle rejection, and cleanup
+        - verify bounded single-item removal and submenu reclamation
         - verify mouse and keyboard selection across three menu levels
         - check viewport placement, drawing order, and focus restoration
         - ensure disabled commands and held presses cannot activate
@@ -144,6 +145,45 @@ AssertTrue(activationCount = 2 AndAlso root->visible <> 0, "disabled items canno
 nestedMenu_Mouse(620, 10, 1)
 nestedMenu_Mouse(620, 10, 0)
 AssertTrue(root->visible = 0 AndAlso gui_GetFocus() = editor, "outside click dismisses the tree and restores focus")
+
+test_Section("single item removal")
+Dim As Widget Ptr removalRoot = menu_Create("remove_item_root", 20, 20)
+Dim As Widget Ptr removalChild = menu_Create("remove_item_child", 20, 20)
+gui_AddWidget(removalRoot)
+menu_AddCommand(removalRoot, "Keep first", 91)
+menu_AddCommand(removalChild, "Child command", 92)
+menu_AddSubmenu(removalRoot, "Remove nested", removalChild)
+menu_AddCommand(removalRoot, "Keep second", 93)
+menu_SetSelectionHandler(removalRoot, @nestedMenu_Selected, removalRoot)
+AssertTrue(menu_GetItemCount(removalRoot) = 3, "removal fixture starts with three rows")
+AssertTrue(menu_RemoveItem(removalRoot, -1) = 0 AndAlso _
+    menu_RemoveItem(removalRoot, MENU_MAX_ITEMS) = 0 AndAlso _
+    menu_GetItemCount(removalRoot) = 3, "reject invalid indexes without changing the menu")
+menu_ShowAt(removalRoot, 20, 20, -1)
+AssertTrue(menu_OpenSubmenu(removalRoot, 1) <> 0 AndAlso _
+    removalChild->visible <> 0, "open the submenu before removing its owner row")
+AssertTrue(menu_RemoveItem(removalRoot, 1) <> 0 AndAlso _
+    menu_GetItemCount(removalRoot) = 2 AndAlso _
+    gui_FindWidget("remove_item_child") = 0 AndAlso _
+    Cast(MenuData Ptr, removalRoot->data)->open_submenu = -1, _
+    "remove an open row and reclaim its owned submenu tree")
+AssertTrue(Cast(MenuData Ptr, removalRoot->data)->command_ids(0) = 91 AndAlso _
+    Cast(MenuData Ptr, removalRoot->data)->command_ids(1) = 93, _
+    "preserve command IDs as later rows compact left")
+Dim As Integer activationBeforeRemoval = activationCount
+AssertTrue(menu_ActivateItem(removalRoot, 1) <> 0 AndAlso _
+    activationCount = activationBeforeRemoval + 1 AndAlso lastCommand = 93, _
+    "dispatch the row that moved into the removed index")
+AssertTrue(menu_RemoveItem(removalRoot, 0) <> 0 AndAlso _
+    menu_GetItemCount(removalRoot) = 1 AndAlso _
+    Cast(MenuData Ptr, removalRoot->data)->command_ids(0) = 93, _
+    "remove a preceding row without losing the surviving command")
+AssertTrue(menu_RemoveItem(removalRoot, 0) <> 0 AndAlso _
+    menu_GetItemCount(removalRoot) = 0, "remove the final row cleanly")
+menu_AddCommand(removalRoot, "Reused row", 94)
+AssertTrue(menu_GetItemCount(removalRoot) = 1 AndAlso _
+    Cast(MenuData Ptr, removalRoot->data)->command_ids(0) = 94, _
+    "reuse the freed menu storage")
 
 test_Section("drawing and cleanup")
 Dim As GUI_Theme childTheme

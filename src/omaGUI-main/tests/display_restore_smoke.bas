@@ -3,7 +3,10 @@
     File: display_restore_smoke.bas
     Purpose: Verify display restoration after direct gfxlib use.
     Responsibilities: Check modes, pages, clipping, theme, widgets, and input.
-    This file intentionally does NOT contain VBDOS form or sample algorithms.
+    This file intentionally does NOT contain: VBDOS form or sample algorithms.
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 #lang "fb"
 #define OMAGUI_PORTABLE_ONLY
@@ -29,7 +32,8 @@ gui_SetFocus retained_widget
 current_theme.text_main = RGB(23, 45, 67)
 restore_Require backend_CaptureDisplay(saved_display), __LINE__
 restore_Require saved_display.width = 320 AndAlso saved_display.height = 200 AndAlso _
-    saved_display.color_depth = 32 AndAlso saved_display.headless = 0, __LINE__
+    saved_display.color_depth = 32 AndAlso saved_display.headless = 0 AndAlso _
+    saved_display.open_gl = 0, __LINE__
 For cycle_index As Integer = 1 To 3
     Screen 2
     Dim As Integer legacy_width, legacy_height, legacy_depth
@@ -69,9 +73,43 @@ rejected_display = saved_display
 rejected_display.headless = 1
 restore_Require backend_RestoreDisplay(rejected_display) = 0, __LINE__
 rejected_display = saved_display
-rejected_display.window_flags = 4
+' Bit 2 now names the shared fill-window policy; bit 3 remains unsupported.
+rejected_display.window_flags = 8
+restore_Require backend_RestoreDisplay(rejected_display) = 0, __LINE__
+rejected_display = saved_display
+rejected_display.open_gl = 1
 restore_Require backend_RestoreDisplay(rejected_display) = 0, __LINE__
 restore_Require (Point(0, 0) And &hFFFFFF) = (RGB(11, 22, 33) And &hFFFFFF), __LINE__
+
+' A 1920 by 1080 renderer preserves the 640 by 480 GUI aspect ratio inside a
+' 1440-pixel centred viewport. Check both directions and reject the side bars.
+restore_Require input_SetLogicalViewport(240, 0, 1440, 1080, 640, 480), __LINE__
+Dim As Integer mapped_x = 240, mapped_y = 0
+restore_Require input_MapNativeToLogical(mapped_x, mapped_y), __LINE__
+restore_Require mapped_x = 0 AndAlso mapped_y = 0, __LINE__
+mapped_x = 1679: mapped_y = 1079
+restore_Require input_MapNativeToLogical(mapped_x, mapped_y), __LINE__
+restore_Require mapped_x = 639 AndAlso mapped_y = 479, __LINE__
+mapped_x = 239: mapped_y = 100
+restore_Require input_MapNativeToLogical(mapped_x, mapped_y) = 0, __LINE__
+restore_Require mapped_x = -1 AndAlso mapped_y = -1, __LINE__
+mapped_x = 639: mapped_y = 479
+restore_Require input_MapLogicalToNative(mapped_x, mapped_y), __LINE__
+restore_Require mapped_x = 1678 AndAlso mapped_y = 1078, __LINE__
+' Native queued pointer samples must use the renderer's mapping too.
+input_ResetForTest
+restore_Require input_SetLogicalViewport(240, 0, 1440, 1080, 640, 480), __LINE__
+useMockMouse = 0
+inputNativeButtonsInitialized = -1
+inputNativeButtons = 0
+input_QueuePointerEvent 960, 540, 0
+input_Update
+restore_Require input_MouseX() = 320 AndAlso input_MouseY() = 240, __LINE__
+input_ResetForTest
+input_ClearLogicalViewport
+mapped_x = 17: mapped_y = 23
+restore_Require input_MapNativeToLogical(mapped_x, mapped_y), __LINE__
+restore_Require mapped_x = 17 AndAlso mapped_y = 23, __LINE__
 
 input_MockMouse 12, 13, 1, 4
 input_MockKey KEY_RETURN, -1
@@ -105,6 +143,6 @@ Dim As Integer logical_width, logical_height
 backend_GetSize logical_width, logical_height
 restore_Require logical_width = 800 AndAlso logical_height = 500, __LINE__
 backend_Exit
-Print "display_restore_smoke: PASS (native modes/pages, clipping, widgets/theme, held input, headless, guards)"
+Print "display_restore_smoke: PASS (native modes/pages, viewport, clipping, widgets/theme, held input, headless, guards)"
 End 0
 /' end of display_restore_smoke.bas '/

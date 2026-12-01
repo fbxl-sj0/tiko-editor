@@ -11,6 +11,7 @@
     Responsibilities:
 
         - construct flexible and fixed-width panels
+        - query checked panel rectangles that match the renderer's allocation
         - update and query panel text and alignment through checked APIs
         - reject invalid indexes, widths, alignments, and oversized text
         - render a narrow layout without overflowing panel geometry
@@ -20,6 +21,9 @@
         - application-specific status messages
         - screenshot comparison
         - native operating-system status-bar calls
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #lang "fb"
@@ -29,6 +33,7 @@
 
 Dim As Widget Ptr bar_widget
 Dim As Integer failure_count
+Dim As Integer panel_x, panel_y, panel_width, panel_height
 
 backend_Init 160, 80, BACKEND_HEADLESS
 gui_Init
@@ -53,6 +58,13 @@ If statusbar_AddPanel(bar_widget, "Ready", 0) <> 0 OrElse _
     Print "FAIL panel metadata"
     failure_count += 1
 End If
+If statusbar_GetPanelBounds( _
+    bar_widget, -1, panel_x, panel_y, panel_width, panel_height _
+) <> 0 OrElse panel_x <> 0 OrElse panel_y <> 0 OrElse _
+   panel_width <> 0 OrElse panel_height <> 0 Then
+    Print "FAIL invalid panel bounds"
+    failure_count += 1
+End If
 If statusbar_AddPanel(bar_widget, "bad", -1) <> -1 OrElse _
    statusbar_SetPanelText(bar_widget, 9, "bad") <> 0 OrElse _
    statusbar_SetPanelAlignment( _
@@ -72,8 +84,22 @@ If statusbar_AddPanel(bar_widget, "bad", -1) <> -1 OrElse _
 End If
 
 gui_AddWidget bar_widget
-backend_Clear RGB(200, 200, 200)
 gui_UpdateAll
+If statusbar_GetPanelBounds( _
+    bar_widget, 0, panel_x, panel_y, panel_width, panel_height _
+) = 0 OrElse panel_x <> 1 OrElse panel_y <> 50 OrElse _
+   panel_width <> 68 OrElse panel_height <> 24 Then
+    Print "FAIL flexible panel bounds"
+    failure_count += 1
+End If
+If statusbar_GetPanelBounds( _
+    bar_widget, 1, panel_x, panel_y, panel_width, panel_height _
+) = 0 OrElse panel_x <> 69 OrElse panel_y <> 50 OrElse _
+   panel_width <> 90 OrElse panel_height <> 24 Then
+    Print "FAIL fixed panel bounds"
+    failure_count += 1
+End If
+backend_Clear RGB(200, 200, 200)
 gui_RenderAll
 backend_Flip
 gui_ResetForTest

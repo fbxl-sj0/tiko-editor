@@ -20,6 +20,9 @@
         - a network client or external browser launcher
         - JavaScript or active document content
         - DD-reader-specific navigation policy
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone example executable using the public omaGUI interface.
 '/
 
 #lang "fb"

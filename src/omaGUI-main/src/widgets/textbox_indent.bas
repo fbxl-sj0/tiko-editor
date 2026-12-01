@@ -70,7 +70,7 @@ Private Function textboxIndent_PrefixLength(ByRef source_text As Const String, B
         If character_code = 32 Then
             removed_columns += 1
         ElseIf character_code = 9 Then
-            removed_columns += TEXTBOX_TAB_COLUMNS - (removed_columns Mod TEXTBOX_TAB_COLUMNS) ' fblint: disable-line FBL406 REASON: The Mod operands are nonnegative; the minus sign belongs to a different expression.
+            removed_columns += TEXTBOX_TAB_COLUMNS - (removed_columns Mod TEXTBOX_TAB_COLUMNS) ' The Mod operands are nonnegative; the minus sign belongs to a different expression.
         Else
             Exit While
         End If
@@ -217,6 +217,7 @@ Private Function textboxIndent_Apply(ByVal w As Widget Ptr, ByVal remove_indent 
     If textbox_BeginEdit(w, TEXTBOX_HISTORY_GROUP_NONE) = 0 Then Return 0
     Swap textData->text, result_text
     textData->change_serial += 1
+    textData->line_column_valid = 0
     textData->selection_anchor = mapped.selection_anchor
     textbox_SetCursorPosition w, mapped.cursor_pos, -1
     textData->sel_start = mapped.sel_start

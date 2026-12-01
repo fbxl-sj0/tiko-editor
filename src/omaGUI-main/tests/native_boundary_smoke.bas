@@ -3,7 +3,10 @@
     File: native_boundary_smoke.bas
     Purpose: Verify native imports coexist with application handles and menus.
     Responsibilities: Exercise popup removal without touching the host clipboard.
-    This file does not open a desktop window or write application files.
+    This file intentionally does NOT contain: Desktop window creation, host clipboard access or application file writes.
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 #lang "fb"
 ' winnt.bi publishes this global access mask in applications importing Win32.

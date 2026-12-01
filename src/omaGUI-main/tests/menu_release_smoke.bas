@@ -20,6 +20,9 @@
         - gfxlib screen creation
         - application menu policy
         - visual screenshot comparison
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #lang "fb"

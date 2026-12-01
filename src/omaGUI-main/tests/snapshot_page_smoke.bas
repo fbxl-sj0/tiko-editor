@@ -20,6 +20,7 @@
 
         - distinguish the displayed page from a partly drawn work page
         - check that snapshot capture restores the work page
+        - verify complete clipped redraws across alternating work pages
         - check the retained single-page rendering path
 
     This file intentionally does NOT contain:
@@ -57,21 +58,85 @@ Private Function snapshot_FirstPixel(ByRef filePath As Const String) As ULong
     Return RGB(redValue, greenValue, blueValue)
 End Function
 
+Private Function snapshot_ReadBytes( _
+    ByRef filePath As Const String, _
+    ByRef fileBytes As String _
+) As Integer
+    ' Keep the allocation bounded; the smoke uses a 16-by-12 framebuffer.
+    Const SNAPSHOT_MAX_BYTES As LongInt = 65536
+    Dim As Integer fileNumber = FreeFile()
+    Dim As LongInt fileLength
+
+    fileBytes = ""
+    If Open(filePath For Binary Access Read As #fileNumber) <> 0 Then _
+        Return 0
+
+    fileLength = LOF(fileNumber)
+    If fileLength < 54 OrElse fileLength > SNAPSHOT_MAX_BYTES Then
+        Close #fileNumber
+        Return 0
+    End If
+
+    fileBytes = Space(CInt(fileLength))
+    Get #fileNumber, 1, fileBytes
+    If Err <> 0 Then
+        Close #fileNumber
+        fileBytes = ""
+        Return 0
+    End If
+
+    Close #fileNumber
+    Return -1
+End Function
+
 Dim As String filePath = ExePath() & "/snapshot_page_smoke.bmp"
+Dim As String partialFrameFirst, partialFrameSecond
 Dim As Integer workPage
+Dim As Integer retainedPageResult
 
 backend_Init 16, 12, BACKEND_HEADLESS_DRAWABLE
 backend_Clear RGB(11, 22, 33)
 backend_Flip()
 backend_Clear RGB(44, 55, 66)
 workPage = backend_GetWorkPage()
+snapshot_Require backend_IsDoubleBuffered() <> 0, "double-buffer state was not reported"
 backend_SaveSnapshot filePath
 snapshot_Require snapshot_FirstPixel(filePath) = RGB(11, 22, 33), _
     "double-buffered capture did not use the displayed frame"
 snapshot_Require backend_GetWorkPage() = workPage, "capture changed the work page"
 snapshot_Require Point(0, 0) = RGB(44, 55, 66), "capture did not restore drawing state"
 
-snapshot_Require backend_UseRetainedPage() <> 0, "cannot select the retained page"
+' Seed both pages with the same complete frame before exercising bounded swaps.
+backend_Clear RGB(71, 93, 151)
+backend_Flip(0)
+backend_Clear RGB(71, 93, 151)
+
+backend_SetClip 4, 4, 8, 4
+backend_Clear RGB(191, 41, 57)
+backend_ResetClip
+backend_Flip(0)
+backend_SaveSnapshot filePath
+snapshot_Require snapshot_ReadBytes(filePath, partialFrameFirst) <> 0, _
+    "cannot read the first clipped frame"
+
+' The old front page is one update behind. Rebuild this complete region there
+' before swapping it into view, as the Studio editor path does.
+backend_SetClip 4, 4, 8, 4
+backend_Clear RGB(191, 41, 57)
+backend_ResetClip
+backend_Flip(0)
+backend_SaveSnapshot filePath
+snapshot_Require snapshot_ReadBytes(filePath, partialFrameSecond) <> 0, _
+    "cannot read the second clipped frame"
+snapshot_Require Len(partialFrameFirst) = Len(partialFrameSecond) AndAlso _
+    StrComp(partialFrameFirst, partialFrameSecond, 0) = 0, _
+    "replaying the clipped region changed the displayed frame"
+
+ScreenLock
+retainedPageResult = backend_UseRetainedPage()
+ScreenUnlock
+snapshot_Require retainedPageResult <> 0, "cannot select the retained page"
+snapshot_Require backend_IsDoubleBuffered() = 0, "retained page kept double buffering active"
 backend_Clear RGB(77, 88, 99)
 backend_SaveSnapshot filePath
 snapshot_Require snapshot_FirstPixel(filePath) = RGB(77, 88, 99), _

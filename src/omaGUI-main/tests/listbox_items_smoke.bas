@@ -8,6 +8,9 @@
         - cancel a pending pointer row when list content moves
     This file intentionally does NOT contain:
         - filesystem access or application-specific list behavior
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #lang "fb"

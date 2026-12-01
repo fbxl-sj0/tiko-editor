@@ -6,7 +6,7 @@
 
     Purpose:
 
-        Verify checked list selection and double-activation interfaces.
+        Verify checked list selection and source-aware activation interfaces.
 
     Responsibilities:
 
@@ -14,14 +14,16 @@
         - select an existing item and keep it within the visible viewport
         - reject an out-of-range item without corrupting selection
         - explicitly clear a selection
-        - expose explicit activation through the same retained event counter
+        - distinguish keyboard-style activation from pointer release
         - distinguish timely same-row pointer clicks from different-row clicks
 
     This file intentionally does NOT contain:
 
-        - keyboard input simulation
         - application-specific list content
         - native desktop-window interaction
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #lang "fb"
@@ -68,6 +70,8 @@ End If
 If listbox_GetActivationCount(list_widget) <> 0 OrElse _
    listbox_ActivateSelected(list_widget) = 0 OrElse _
    listbox_GetActivationCount(list_widget) <> 1 OrElse _
+   listbox_GetKeyboardActivationCount(list_widget) <> 1 OrElse _
+   listbox_GetKeyboardActivationCount(0) <> 0 OrElse _
    listbox_GetActivationCount(0) <> 0 Then
     Print "FAIL explicit selected-row activation"
     failure_count += 1
@@ -75,6 +79,7 @@ End If
 If listbox_SetSelectedIndex(list_widget, 2) = 0 OrElse _
    listbox_DoubleActivateSelected(list_widget) = 0 OrElse _
    listbox_GetActivationCount(list_widget) <> 2 OrElse _
+   listbox_GetKeyboardActivationCount(list_widget) <> 1 OrElse _
    listbox_GetDoubleActivationCount(list_widget) <> 1 OrElse _
    listbox_GetDoubleActivationCount(0) <> 0 Then
     Print "FAIL explicit selected-row double activation"
@@ -90,6 +95,7 @@ gui_UpdateAll
 input_MockMouse list_widget->ax + 4, list_widget->ay + 4, 0
 gui_UpdateAll
 If listbox_GetActivationCount(list_widget) <> 3 OrElse _
+   listbox_GetKeyboardActivationCount(list_widget) <> 1 OrElse _
    listbox_GetDoubleActivationCount(list_widget) <> 1 Then
     Print "FAIL first pointer activation"
     failure_count += 1
@@ -99,6 +105,7 @@ gui_UpdateAll
 input_MockMouse list_widget->ax + 4, list_widget->ay + 4, 0
 gui_UpdateAll
 If listbox_GetActivationCount(list_widget) <> 4 OrElse _
+   listbox_GetKeyboardActivationCount(list_widget) <> 1 OrElse _
    listbox_GetDoubleActivationCount(list_widget) <> 2 Then
     Print "FAIL same-row pointer double activation"
     failure_count += 1
@@ -114,8 +121,19 @@ gui_UpdateAll
 input_MockMouse list_widget->ax + 4, list_widget->ay + 4, 0
 gui_UpdateAll
 If listbox_GetActivationCount(list_widget) <> 6 OrElse _
+   listbox_GetKeyboardActivationCount(list_widget) <> 1 OrElse _
    listbox_GetDoubleActivationCount(list_widget) <> 2 Then
     Print "FAIL different-row pointer activation"
+    failure_count += 1
+End If
+gui_SetFocus(list_widget)
+input_MockKeyPress FB.SC_ENTER
+gui_UpdateAll
+input_ResetForTest
+If listbox_GetActivationCount(list_widget) <> 7 OrElse _
+   listbox_GetKeyboardActivationCount(list_widget) <> 2 OrElse _
+   listbox_GetDoubleActivationCount(list_widget) <> 2 Then
+    Print "FAIL keyboard Enter activation source"
     failure_count += 1
 End If
 If listbox_SetSelectedIndex(list_widget, -1) = 0 OrElse _
@@ -125,7 +143,8 @@ If listbox_SetSelectedIndex(list_widget, -1) = 0 OrElse _
 End If
 If listbox_ActivateSelected(list_widget) <> 0 OrElse _
    listbox_DoubleActivateSelected(list_widget) <> 0 OrElse _
-   listbox_GetActivationCount(list_widget) <> 6 OrElse _
+   listbox_GetActivationCount(list_widget) <> 7 OrElse _
+   listbox_GetKeyboardActivationCount(list_widget) <> 2 OrElse _
    listbox_GetDoubleActivationCount(list_widget) <> 2 Then
     Print "FAIL rejecting activation without a selected row"
     failure_count += 1

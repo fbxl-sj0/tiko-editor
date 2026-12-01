@@ -16,6 +16,9 @@
 
         - pointer initialization
         - text layout or rendering logic
+
+    Targets: FreeBASIC fb dialect; the including module selects the build profile.
+    Module API: Static glyph blocks included by the default-font implementation.
 '/
 
 ' -------------------------------------------------------------------------

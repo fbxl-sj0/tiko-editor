@@ -20,6 +20,9 @@
         - host file mutations
         - modal file dialog interaction
         - platform SDK calls
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #lang "fb"

@@ -3,7 +3,10 @@
     File: menubar_heading_smoke.bas
     Purpose: Verify mutable headings through native pointer/keyboard dispatch.
     Responsibilities: test compaction, disabled ancestry and cancellation.
-    This file contains no platform menus or application command implementation.
+    This file intentionally does NOT contain: platform menus or application command implementation.
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 #lang "fb"
 #define OMAGUI_IMPLEMENTATION
@@ -76,6 +79,42 @@ menubar_SetMenuEnabled(bar_widget, 0, 0)
 menubar_SetMenuEnabled(bar_widget, 1, 0)
 menubar_Activate(bar_widget)
 Require(menubar_GetOpenMenu(bar_widget) = -1, "no eligible heading leaves popup closed")
+
+Dim As Widget Ptr removal_popup = menu_Create("heading_removal_popup", 0, 0)
+Require(removal_popup <> 0, "allocate popup for heading removal")
+menu_AddCommand removal_popup, "&Run", 9001
+Require(menubar_SetMenuPopup(bar_widget, 2, removal_popup) <> 0, "attach owned popup")
+Require(menubar_SetMenuVisible(bar_widget, 2, -1) <> 0 AndAlso _
+    menubar_SetOpenMenu(bar_widget, 2) <> 0, "open heading before compaction")
+Require(menubar_RemoveMenu(bar_widget, 1) <> 0 AndAlso _
+    menubar_GetMenuCount(bar_widget) = 2 AndAlso _
+    menubar_GetMenuLabel(bar_widget, 1) = "&C" AndAlso _
+    menubar_GetMenuPopup(bar_widget, 1) = removal_popup AndAlso _
+    menubar_GetOpenMenu(bar_widget) = -1, _
+    "remove heading compacts later heading and popup")
+Require(menubar_SetOpenMenu(bar_widget, 1) <> 0, "open compacted heading")
+Require(menubar_RemoveMenu(bar_widget, 1) <> 0 AndAlso _
+    menubar_GetMenuCount(bar_widget) = 1 AndAlso _
+    gui_IsWidgetRegistered(removal_popup) = 0, _
+    "removing heading releases its owned popup tree")
+Require(menubar_RemoveMenu(0, 0) = 0 AndAlso _
+    menubar_RemoveMenu(bar_widget, -1) = 0 AndAlso _
+    menubar_RemoveMenu(bar_widget, MENUBAR_MAX_MENUS) = 0 AndAlso _
+    menubar_GetMenuCount(bar_widget) = 1, _
+    "invalid heading removal leaves menu bar unchanged")
+Require(menubar_RemoveMenu(bar_widget, 0) <> 0 AndAlso _
+    menubar_RemoveMenu(bar_widget, 0) = 0 AndAlso _
+    menubar_GetMenuCount(bar_widget) = 0, _
+    "remove last heading and reject removal from empty bar")
+Require(menubar_AddMenu(bar_widget, "&Reused") = 0 AndAlso _
+    menubar_AddItem(bar_widget, 0, "&Fresh") = 0 AndAlso _
+    menubar_GetMenuVisible(bar_widget, 0) <> 0 AndAlso _
+    menubar_GetMenuEnabled(bar_widget, 0) <> 0 AndAlso _
+    menubar_GetMenuLabel(bar_widget, 0) = "&Reused" AndAlso _
+    menubar_GetItemLabel(bar_widget, 0, 0) = "&Fresh", _
+    "reused heading starts with clean defaults")
+Require(menubar_ActivateItem(bar_widget, 0, 0) <> 0 AndAlso _
+    activations = 2, "selection handler survives heading removal")
 gui_RenderAll()
 gui_RemoveWidgetPtr(bar_widget)
 backend_Exit()

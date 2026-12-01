@@ -21,6 +21,9 @@
         - platform event-loop integration
         - graphics screenshot assertions
         - application-specific script compilation
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #define OMAGUI_IMPLEMENTATION

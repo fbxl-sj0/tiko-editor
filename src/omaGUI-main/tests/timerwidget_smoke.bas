@@ -21,6 +21,9 @@
         - wall-clock timing assertions
         - worker-thread behavior
         - native timer APIs
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #lang "fb"

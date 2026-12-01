@@ -69,6 +69,31 @@ backend_PrintStyled 10, 150, RGB(0, 0, 0), "Mg y", BACKEND_TEXT_STYLE_UNDERLINE
 For pixel_x As Integer = 10 To 9 + backend_GetTextWidth("Mg y")
     Require((Point(pixel_x, 150 + text_height - 2) And &hFFFFFF) = 0, "underline stays level across descenders and spaces")
 Next pixel_x
+
+' An accented Latin letter, a three-byte symbol and a combining accent use
+' the same glyph positions as the ordinary renderer. Bold only adds ink to
+' the right of existing pixels.
+backend_Clear RGB(255, 255, 255)
+Dim As String unicode_text = Chr(&HC3, &HA9) & " " & Chr(&HE2, &H82, &HAC) & " e" & Chr(&HCC, &H81)
+backend_Print 10, 10, RGB(0, 0, 0), unicode_text
+backend_PrintStyled 330, 10, RGB(0, 0, 0), unicode_text, BACKEND_TEXT_STYLE_BOLD
+Dim As Integer bold_mask_matches = -1
+For pixel_y As Integer = 0 To 49
+    For pixel_x As Integer = 1 To 319
+        Dim As Integer expected_ink = (Point(pixel_x, pixel_y) And &hFFFFFF) <> &hFFFFFF OrElse _
+            (Point(pixel_x - 1, pixel_y) And &hFFFFFF) <> &hFFFFFF
+        Dim As Integer styled_ink = (Point(pixel_x + 320, pixel_y) And &hFFFFFF) <> &hFFFFFF
+        If styled_ink <> expected_ink Then bold_mask_matches = 0
+    Next pixel_x
+Next pixel_y
+Require(bold_mask_matches, "bold UTF-8 preserves ordinary glyph positions")
+backend_Clear RGB(255, 255, 255)
+backend_PrintStyled 10, 10, RGB(0, 0, 0), unicode_text, BACKEND_TEXT_STYLE_UNDERLINE
+Dim As Integer underline_y = 10 + text_height - 2
+Dim As Integer underline_end = 10 + backend_GetTextWidth(unicode_text)
+Require((Point(underline_end - 1, underline_y) And &hFFFFFF) = 0 AndAlso _
+    (Point(underline_end, underline_y) And &hFFFFFF) = &hFFFFFF, "UTF-8 underline ends at the measured advance")
+
 backend_Clear RGB(255, 255, 255)
 backend_SetClip 10, 10, 8, 8
 backend_PrintStyled 8, 6, RGB(0, 0, 0), "Clipped", BACKEND_TEXT_STYLE_ALL

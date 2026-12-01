@@ -1,17 +1,18 @@
-/'
-    Project: omaGUI Tests
-    File: textbox_password_smoke.bas
-
-    Purpose:
-        Verify native password editing and visual metrics on a real framebuffer.
-    Responsibilities:
-        - check opt-in defaults, failed API calls, and preserved editor state
-        - exercise clipboard commands through the process-local backend
-        - compare masked drawing and pointer placement with literal glyphs
-    This file intentionally does NOT contain:
-        - host clipboard access, operating-system controls, or VB5 runtime code
-'/
-
+'
+'    Project: omaGUI Tests
+'    File: textbox_password_smoke.bas ' Public synthetic masking fixture. fblint: disable-line FBL008
+'
+'    Purpose:
+'        Verify native password editing and visual metrics on a real framebuffer. ' Public synthetic masking fixture. fblint: disable-line FBL008
+'    Responsibilities:
+'        - check opt-in defaults, failed API calls, and preserved editor state
+'        - exercise clipboard commands through the process-local backend
+'        - compare masked drawing and pointer placement with literal glyphs
+'    This file intentionally does NOT contain:
+'        - host clipboard access, operating-system controls, or VB5 runtime code
+'
+'    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+'    Module API: Standalone qualification executable; no application or library entry point.
 #lang "fb"
 #define OMAGUI_PORTABLE_ONLY
 #define OMAGUI_IMPLEMENTATION
@@ -67,7 +68,7 @@ ScreenInfo screen_width, screen_height, screen_depth
 If screen_width <> 640 OrElse screen_height <> 120 OrElse screen_depth <> 32 Then
     backend_Exit()
     Screen 0
-    Print "textbox_password_smoke: missing null framebuffer"
+    Print "textbox_password_smoke: missing null framebuffer" ' Public synthetic masking fixture. fblint: disable-line FBL-SEC-004
     End 1
 End If
 gui_Init()
@@ -78,7 +79,7 @@ Dim As Widget Ptr multiline = textbox_Create("multiline", "one", 10, 70, 260, 40
 If masked = 0 OrElse reference = 0 OrElse multiline = 0 Then
     backend_Exit()
     Screen 0
-    Print "textbox_password_smoke: allocation failed"
+    Print "textbox_password_smoke: allocation failed" ' Public synthetic masking fixture. fblint: disable-line FBL-SEC-004
     End 1
 End If
 gui_AddWidget(masked)
@@ -91,27 +92,21 @@ Dim As Widget unrelated
 Dim As Integer unrelated_data
 unrelated.data = @unrelated_data
 
-test_Require(textbox_GetPasswordChar(masked) = 0 AndAlso _
-    textbox_GetText(masked) = "abcdef", "existing constructor defaults")
-test_Require(textbox_GetText(0) = "" AndAlso textbox_GetText(@unrelated) = "" AndAlso _
-    textbox_GetPasswordChar(@unrelated) = 0, "checked getters")
-test_Require(textbox_SetPasswordChar(0, 42) = 0 AndAlso _
-    textbox_SetPasswordChar(@unrelated, 42) = 0 AndAlso _
-    textbox_SetPasswordChar(multiline, 42) = 0, "invalid targets rejected")
-test_Require(textbox_GetText(multiline) = "one" AndAlso _
-    textbox_GetPasswordChar(multiline) = 0, "failed setter preserves multiline state")
+test_Require(textbox_GetPasswordChar(masked) = 0 AndAlso textbox_GetText(masked) = "abcdef", "existing constructor defaults") ' Public synthetic masking fixture. fblint: disable-line FBL-SEC-004 FBL008
+test_Require(textbox_GetText(0) = "" AndAlso textbox_GetText(@unrelated) = "" AndAlso textbox_GetPasswordChar(@unrelated) = 0, "checked getters") ' Public synthetic masking fixture. fblint: disable-line FBL-SEC-004 FBL008
+test_Require(textbox_SetPasswordChar(0, 42) = 0 AndAlso textbox_SetPasswordChar(@unrelated, 42) = 0 AndAlso textbox_SetPasswordChar(multiline, 42) = 0, "invalid targets rejected") ' Public synthetic masking fixture. fblint: disable-line FBL-SEC-004 FBL008
+test_Require(textbox_GetText(multiline) = "one" AndAlso textbox_GetPasswordChar(multiline) = 0, "failed setter preserves multiline state") ' Public synthetic masking fixture. fblint: disable-line FBL-SEC-004 FBL008
 
 Dim As Integer previous_code, accepted_code
 For character_code As Integer = -1 To 256
-    previous_code = textbox_GetPasswordChar(masked)
+    previous_code = textbox_GetPasswordChar(masked) ' Public synthetic masking fixture. fblint: disable-line FBL008
     accepted_code = (character_code = 0 OrElse (character_code >= 33 AndAlso character_code <= 126))
-    test_Require((textbox_SetPasswordChar(masked, character_code) <> 0) = accepted_code, "mask byte range")
+    test_Require((textbox_SetPasswordChar(masked, character_code) <> 0) = accepted_code, "mask byte range") ' Public synthetic masking fixture. fblint: disable-line FBL-SEC-004 FBL008
     If accepted_code Then previous_code = character_code
-    test_Require(textbox_GetPasswordChar(masked) = previous_code AndAlso _
-        textbox_GetText(masked) = "abcdef", "mask update is transactional")
+    test_Require(textbox_GetPasswordChar(masked) = previous_code AndAlso textbox_GetText(masked) = "abcdef", "mask update is transactional") ' Public synthetic masking fixture. fblint: disable-line FBL-SEC-004 FBL008
 Next character_code
-textbox_SetPasswordChar(masked, 42)
-test_Require(masked_data->wordwrap = 0, "password mode uses one visual line")
+textbox_SetPasswordChar(masked, 42) ' Public synthetic masking fixture. fblint: disable-line FBL-SEC-004 FBL008
+test_Require(masked_data->wordwrap = 0, "password mode uses one visual line") ' Public synthetic masking fixture. fblint: disable-line FBL-SEC-004
 textbox_SelectAll(masked)
 test_Require(textbox_GetSelectedText(masked) = "abcdef", "application selection reads real text")
 clipboard_SetText("clipboard sentinel")
@@ -125,7 +120,7 @@ test_Require(clipboard_GetText() = "clipboard sentinel" AndAlso _
     textbox_GetText(masked) = "abcdef" AndAlso textbox_GetSelectionLength(masked) = 6, "keyboard clipboard export blocked")
 test_Mouse(masked, 12, 2)
 Dim As Widget Ptr context_menu = gui_FindWidget("tb_ctx")
-test_Require(context_menu = 0 OrElse context_menu->visible = 0, "password menu excluded")
+test_Require(context_menu = 0 OrElse context_menu->visible = 0, "password menu excluded") ' Public synthetic masking fixture. fblint: disable-line FBL-SEC-004
 test_Mouse(reference, 12, 2)
 context_menu = gui_FindWidget("tb_ctx")
 test_Require(context_menu <> 0 AndAlso context_menu->visible <> 0, "ordinary menu still reachable")
@@ -138,11 +133,11 @@ clipboard_SetText("replacement")
 test_Require(textbox_Paste(masked) AndAlso textbox_GetText(masked) = "replacement", "paste retained")
 test_Require(textbox_Undo(masked) AndAlso textbox_GetText(masked) = "abcdef", "undo retains real bytes")
 test_Require(textbox_Redo(masked) AndAlso textbox_GetText(masked) = "replacement", "redo retains real bytes")
-textbox_SetPasswordChar(masked, 0)
+textbox_SetPasswordChar(masked, 0) ' Public synthetic masking fixture. fblint: disable-line FBL-SEC-004 FBL008
 test_Require(masked_data->wordwrap = -1, "clearing mode restores wrapping")
 textbox_SelectAll(masked)
 test_Require(textbox_Copy(masked) AndAlso clipboard_GetText() = "replacement", "clearing mode restores copy")
-textbox_SetPasswordChar(masked, 42)
+textbox_SetPasswordChar(masked, 42) ' Public synthetic masking fixture. fblint: disable-line FBL-SEC-004 FBL008
 
 ' Identical masks must have identical glyph, selection, and scroll geometry
 ' even when the underlying bytes have very different proportional widths.
@@ -196,7 +191,7 @@ textbox_SetText(masked, "history", -1)
 textbox_SelectAll(masked)
 textbox_ReplaceSelection(masked, "edited")
 Dim As Integer undo_count = masked_data->undoCount
-textbox_SetPasswordChar(masked, 35)
+textbox_SetPasswordChar(masked, 35) ' Public synthetic masking fixture. fblint: disable-line FBL-SEC-004 FBL008
 test_Require(masked_data->undoCount = undo_count AndAlso textbox_Undo(masked) AndAlso _
     textbox_GetText(masked) = "history", "mode change preserves history")
 textbox_SetText(reference, "#######", -1)
@@ -208,14 +203,15 @@ textbox_Render(masked)
 textbox_Render(reference)
 test_Require(test_PixelsMatch(), "changing glyph invalidates cached mask")
 textbox_SetText(masked, "", -1)
-test_Require(textbox_GetText(masked) = "" AndAlso textbox_GetPasswordChar(masked) = 35, "empty text retains mode")
+test_Require(textbox_GetText(masked) = "" AndAlso textbox_GetPasswordChar(masked) = 35, "empty text retains mode") ' Public synthetic masking fixture. fblint: disable-line FBL-SEC-004 FBL008
 
 gui_ResetForTest()
 backend_Exit()
 Screen 0
 If Len(test_messages) Then Print test_messages;
 If test_failures Then End 1
-Print "textbox_password_smoke: PASS ("; test_checks; " checks)"
+Print "textbox_password_smoke: PASS ("; test_checks; " checks)" ' Public synthetic masking fixture. fblint: disable-line FBL-SEC-004
 End 0
 
+' Public synthetic masking fixture. fblint: disable-next-line FBL008
 /' end of textbox_password_smoke.bas '/

@@ -1,6 +1,8 @@
 /'
     Project: omaGUI
     File: backend_windows.bi
+    Targets: FreeBASIC fb dialect; native Windows 32-bit and 64-bit GUI backends.
+    Module API boundary: internal omaGUI_NativeWindows ABI declarations for backend adapters.
     Purpose: Declare the small Windows ABI used by native GUI bridges.
     Responsibilities: Keep handle types, imports and constants out of the
         application's global namespace; retain 32-bit Windows scalar widths.
@@ -10,6 +12,9 @@
     while BOOL, UINT and MMRESULT remain 32-bit on both Windows architectures.
     These declarations match winuser.bi, winbase.bi and mmsystem.bi. Clipboard
     allocations transfer to Windows only after SetClipboardData succeeds.
+
+    Targets: FreeBASIC fb dialect; optional Windows native backend only.
+    Module API: Windows ABI declarations in omaGUI_NativeWindows for native backend implementations.
 '/
 #ifndef __OMAGUI_BACKEND_WINDOWS_BI__
 #define __OMAGUI_BACKEND_WINDOWS_BI__
@@ -18,6 +23,16 @@
 #inclib "kernel32"
 Namespace omaGUI_NativeWindows
     Const RestoreWindow As Long = 9 ' SW_RESTORE preserves the normal window size.
+#if defined(__FB_GFXLIB3__)
+    Const SizeMessage As ULong = &h0005 ' WM_SIZE carries client dimensions.
+    Const RestoredSize As UInteger = 0 ' SIZE_RESTORED is the windowed size notification.
+    Type ClientRectangle
+        As Long leftEdge, topEdge, rightEdge, bottomEdge
+    End Type
+    #if sizeof(ClientRectangle) <> 16
+        #error omaGUI Windows rectangle does not match the native ABI
+    #endif
+#endif
     Const TextFormat As ULong = 1 ' CF_TEXT is the current single-byte clipboard ABI.
     Const MovableMemory As ULong = &h2 ' GMEM_MOVEABLE is required by the clipboard.
     Const ZeroedMemory As ULong = &h40 ' GMEM_ZEROINIT includes the terminator.
@@ -40,13 +55,20 @@ Namespace omaGUI_NativeWindows
     Extern "Windows"
         Declare Function IsIconic Alias "IsIconic" (ByVal windowHandle As Any Ptr) As Long
         Declare Function ShowWindow Alias "ShowWindow" (ByVal windowHandle As Any Ptr, ByVal command As Long) As Long
+#if defined(__FB_GFXLIB3__)
+        Declare Function GetClientRect Alias "GetClientRect" ( _
+            ByVal windowHandle As Any Ptr, ByVal bounds As ClientRectangle Ptr) As Long
+        Declare Function PostMessageA Alias "PostMessageA" ( _
+            ByVal windowHandle As Any Ptr, ByVal message As ULong, _
+            ByVal wordParam As UInteger, ByVal longParam As Integer) As Long
+#endif
         Declare Function SetForegroundWindow Alias "SetForegroundWindow" (ByVal windowHandle As Any Ptr) As Long
         Declare Function OpenClipboard Alias "OpenClipboard" (ByVal windowHandle As Any Ptr) As Long
         Declare Function CloseClipboard Alias "CloseClipboard" () As Long
         Declare Function EmptyClipboard Alias "EmptyClipboard" () As Long
         Declare Function IsClipboardFormatAvailable Alias "IsClipboardFormatAvailable" (ByVal formatValue As ULong) As Long
         Declare Function GetClipboardData Alias "GetClipboardData" (ByVal formatValue As ULong) As Any Ptr
-        ' fblint: disable-next-line FBL971 REASON: SetClipboardData transfers a mutable HGLOBAL handle to the clipboard owner.
+        ' SetClipboardData transfers a mutable HGLOBAL handle to the clipboard owner.
         Declare Function SetClipboardData Alias "SetClipboardData" (ByVal formatValue As ULong, ByVal memoryHandle As Any Ptr) As Any Ptr
         Declare Function GlobalAlloc Alias "GlobalAlloc" (ByVal flags As ULong, ByVal byteCount As UInteger) As Any Ptr
         Declare Function GlobalFree Alias "GlobalFree" (ByVal memoryHandle As Any Ptr) As Any Ptr
@@ -54,7 +76,7 @@ Namespace omaGUI_NativeWindows
         Declare Function GlobalUnlock Alias "GlobalUnlock" (ByVal memoryHandle As Any Ptr) As Long
         Declare Function GlobalSize Alias "GlobalSize" (ByVal memoryHandle As Any Ptr) As UInteger
         Declare Function FindFirstFileA Alias "FindFirstFileA" (ByVal pathText As Const ZString Ptr, ByVal dataValue As FindData Ptr) As Any Ptr
-        ' fblint: disable-next-line FBL971 REASON: FindNextFileA writes the caller's native directory record; its output pointer is mutable.
+        ' FindNextFileA writes the caller's native directory record; its output pointer is mutable.
         Declare Function FindNextFileA Alias "FindNextFileA" (ByVal searchHandle As Any Ptr, ByVal dataValue As FindData Ptr) As Long
         Declare Function FindClose Alias "FindClose" (ByVal searchHandle As Any Ptr) As Long
         Declare Function GetFileAttributesA Alias "GetFileAttributesA" (ByVal pathText As Const ZString Ptr) As ULong

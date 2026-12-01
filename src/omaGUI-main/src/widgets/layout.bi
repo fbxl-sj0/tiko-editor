@@ -4,6 +4,9 @@
 
     File: layout.bi
 
+    Targets: FreeBASIC fb dialect; shared omaGUI widget layout profile.
+    Module API boundary: declares layout data, constants and procedures for widget code.
+
     Purpose:
 
         Define lightweight row, column, and grid containers for interfaces
@@ -20,6 +23,9 @@
         - widget drawing
         - platform input handling
         - application-specific screen policy
+
+    Targets: FreeBASIC fb dialect; the including module selects the build profile.
+    Module API: Types, constants and procedure declarations for the including module.
 '/
 
 #ifndef __LAYOUT_BI__

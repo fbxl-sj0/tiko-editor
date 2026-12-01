@@ -284,7 +284,15 @@ Else
 End If
 input_ResetForTest
 
+Dim As ULong source_serial_before_query = _
+    textbox_GetChangeSerial(editor_widget)
 textbox_SetText editor_widget, "one" & Chr(13) & Chr(10) & "two", -1
+If textbox_GetChangeSerial(editor_widget) = source_serial_before_query OrElse _
+   textbox_GetTextLength(editor_widget) <> Len(editor_data->text) OrElse _
+   textbox_TextEquals(editor_widget, editor_data->text) = 0 Then
+    Print "FAIL non-copying text queries"
+    failure_count += 1
+End If
 editor_data->cursor_pos = Len(editor_data->text)
 editor_data->sel_start = 1
 editor_data->sel_end = 6
@@ -296,6 +304,12 @@ If textbox_GetCursorPosition(editor_widget) <> 8 OrElse _
        editor_widget, line_number, column_number _
    ) = 0 OrElse line_number <> 2 OrElse column_number <> 4 Then
     Print "FAIL public cursor and selection queries"
+    failure_count += 1
+End If
+If textbox_GetLineColumn( _
+    editor_widget, line_number, column_number _
+) = 0 OrElse line_number <> 2 OrElse column_number <> 4 Then
+    Print "FAIL cached cursor location query"
     failure_count += 1
 End If
 If textbox_FindText(editor_widget, "TWO", 0, 0, 0) <> 5 OrElse _

@@ -659,7 +659,11 @@ Function SaveAtlas(ByVal font As TTF_Font Ptr, _
                 SDL_FreeSurface(atlas)
                 Return 0
             End If
+            ' SDL.bi declares Sint32 for SDL_Rect coordinates; the lexical
+            ' scan of this optional font tool does not expand SDL2's types.
+            ' fblint: disable-next-line FBL310
             dest.x = Cast(Sint32, destination_x)
+            ' fblint: disable-next-line FBL310
             dest.y = Cast(Sint32, destination_y)
             dest.w = glyph->w
             dest.h = glyph->h

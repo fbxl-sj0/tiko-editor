@@ -8,6 +8,9 @@
         - exercise theme rendering and the public API's invalid inputs
     This file intentionally does NOT contain:
         - IDE pane policy or native operating-system input injection
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #lang "fb"

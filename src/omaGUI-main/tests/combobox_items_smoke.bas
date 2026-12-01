@@ -9,6 +9,9 @@
         - finish internal state before callbacks which release widget data
     This file intentionally does NOT contain:
         - filesystem enumeration or VBDOS event handlers
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 #lang "fb"
 #define OMAGUI_PORTABLE_ONLY

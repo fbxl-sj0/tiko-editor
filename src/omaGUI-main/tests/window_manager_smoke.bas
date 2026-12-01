@@ -14,7 +14,7 @@
         - prove only the foreground overlapping control receives a click
         - prove clicking an exposed title raises its complete window tree
         - prove children cannot draw or receive input outside the client area
-        - prove close and reopen update the complete child tree
+        - prove close and reopen update the complete child tree and input ownership
         - prove list selection, keyboard focus, and wheel scrolling work
         - prove a callback may remove its own tree and add its replacement
 
@@ -23,6 +23,9 @@
         - native operating-system window resizing
         - screenshot comparison
         - application-specific dialog behavior
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #lang "fb"
@@ -218,10 +221,18 @@ If listbox_GetSelectedIndex(itemList) <= selectedBeforeKey Then
     windowManager_Fail "focused list ignored keyboard navigation", 8
 End If
 
+gui_SetModalRoot frontWindow
+gui_SetFocus itemList
 windowManager_Click 259, 80
 If frontWindow->visible <> 0 OrElse itemList->evis <> 0 OrElse _
    subwindow_CloseRequested(frontWindow) = 0 Then
     windowManager_Fail "close control did not hide complete window tree", 9
+End If
+If gui_IsModalOpen() <> 0 Then
+    windowManager_Fail "close control retained a hidden modal root", 30
+End If
+If gui_GetFocus() = itemList Then
+    windowManager_Fail "close control retained focus in its hidden tree", 31
 End If
 
 subwindow_Reopen frontWindow

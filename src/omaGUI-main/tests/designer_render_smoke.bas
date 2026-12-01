@@ -7,6 +7,9 @@
         - check opt-in label clipping and restoration of the caller's clip
     This file intentionally does NOT contain:
         - VB source handlers or visible desktop interaction
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #lang "fb"

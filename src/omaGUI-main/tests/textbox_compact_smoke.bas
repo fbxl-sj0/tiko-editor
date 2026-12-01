@@ -3,7 +3,10 @@
     File: textbox_compact_smoke.bas
     Purpose: Verify single-line text remains visible in compact classic controls.
     Responsibilities: Compare 19-pixel editors with glyph output and retain multiline clipping.
-    This file intentionally does NOT contain application logic or platform-specific drawing.
+    This file intentionally does NOT contain: application logic or platform-specific drawing.
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 #lang "fb"
 #define OMAGUI_IMPLEMENTATION

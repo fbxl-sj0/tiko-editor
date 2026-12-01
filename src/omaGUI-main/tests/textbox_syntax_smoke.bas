@@ -16,6 +16,7 @@
           reach the display with their configured colors
         - verify user-defined types, object instances, and object members
           receive distinct semantic colors
+        - verify a full semantic index falls back without losing colors
         - verify the optional logical line-number gutter renders independently
           from syntax-colored document text
         - verify gutter-aware pointer mapping and fixed horizontal scrolling
@@ -78,12 +79,12 @@ Const TEXTBOX_SYNTAX_SMOKE_TEXT As String = _
     "DIM master AS Counter" & Chr(10) & _
     "DIM count AS INTEGER" & Chr(10) & _
     "IF count = 42 THEN ' comment" & Chr(10) & _
-    "message = ""hello""" & Chr(10) & _
+    "/' block comment" & Chr(10) & _
+    "still comment '/ PRINT 99 : message = ""hello""" & Chr(10) & _
     "SUB ShowMessage(value AS STRING)" & Chr(10) & _
     "    PRINT value" & Chr(10) & _
     "END SUB" & Chr(10) & _
     "start:" & Chr(10) & _
-    "    count = MAX_COUNT" & Chr(10) & _
     "    ShowMessage message" & Chr(10) & _
     "    master.value = TRUE"
 
@@ -119,6 +120,8 @@ Dim As TextBoxData Ptr syntax_data = Cast( _
 )
 textboxSyntaxSmoke_Require syntax_data <> 0, __LINE__
 textboxSyntaxSmoke_Require _
+    textbox_GetSyntaxSemanticLookup(syntax_widget) <> 0, __LINE__
+textboxSyntaxSmoke_Require _
     textbox_SetSyntaxMode(syntax_widget, TEXTBOX_SYNTAX_FREEBASIC) <> 0, _
     __LINE__
 textboxSyntaxSmoke_Require _
@@ -128,6 +131,16 @@ textboxSyntaxSmoke_Require _
     textbox_SetLineNumbers(syntax_widget, -1) <> 0, __LINE__
 textboxSyntaxSmoke_Require _
     textbox_GetLineNumbers(syntax_widget) <> 0, __LINE__
+textboxSyntaxSmoke_Require _
+    textbox_GetLineNumberVisibility(syntax_widget) <> 0, __LINE__
+textbox_SetLineNumberVisibility syntax_widget, 0
+textboxSyntaxSmoke_Require _
+    textbox_GetLineNumberVisibility(syntax_widget) = 0, __LINE__
+textboxSyntaxSmoke_Require _
+    textbox_GetLineNumbers(syntax_widget) <> 0, __LINE__
+textbox_SetLineNumberVisibility syntax_widget, -1
+textboxSyntaxSmoke_Require _
+    textbox_GetLineNumberVisibility(syntax_widget) <> 0, __LINE__
 textboxSyntaxSmoke_Require _
     textbox_SetSyntaxColor( _
         syntax_widget, TEXTBOX_SYNTAX_COLOR_KEYWORD, RGB(255, 0, 0) _
@@ -174,6 +187,15 @@ gui_RenderAll
 
 textboxSyntaxSmoke_Require syntax_data->line_number_gutter_width > 0, __LINE__
 textboxSyntaxSmoke_Require _
+    syntax_data->syntax_lookup_valid <> 0 AndAlso _
+    syntax_data->syntax_lookup_serial = syntax_data->change_serial AndAlso _
+    syntax_data->syntax_lookup_count > 0, __LINE__
+Dim As Integer cached_lookup_count = syntax_data->syntax_lookup_count
+backend_Clear RGB(0, 0, 0)
+gui_RenderAll
+textboxSyntaxSmoke_Require _
+    syntax_data->syntax_lookup_count = cached_lookup_count, __LINE__
+textboxSyntaxSmoke_Require _
     textboxSyntaxSmoke_CountPixels( _
         syntax_widget->ax + 2, _
         syntax_widget->ay + 2, _
@@ -205,11 +227,11 @@ textboxSyntaxSmoke_Require _
         text_left, text_top, text_right, text_bottom, _
         syntax_data->syntax_number_color _
     ) > 0, __LINE__
-textboxSyntaxSmoke_Require _
-    textboxSyntaxSmoke_CountPixels( _
-        text_left, text_top, text_right, text_bottom, _
-        syntax_data->syntax_preprocessor_color _
-    ) > 0, __LINE__
+Dim As Integer preprocessor_pixels = textboxSyntaxSmoke_CountPixels( _
+    text_left, text_top, text_right, text_bottom, _
+    syntax_data->syntax_preprocessor_color _
+)
+textboxSyntaxSmoke_Require preprocessor_pixels > 0, __LINE__
 textboxSyntaxSmoke_Require _
     textboxSyntaxSmoke_CountPixels( _
         text_left, text_top, text_right, text_bottom, _
@@ -239,6 +261,21 @@ textboxSyntaxSmoke_Require _
     textboxSyntaxSmoke_CountPixels( _
         text_left, text_top, text_right, text_bottom, RGB(0, 128, 255) _
     ) > 0, __LINE__
+Dim As Integer block_comment_line_y = syntax_widget->ay + _
+    textbox_TextPadding(syntax_data) + _
+    8 * textbox_LineHeight(syntax_data)
+textboxSyntaxSmoke_Require _
+    textboxSyntaxSmoke_CountPixels( _
+        text_left, block_comment_line_y, text_right, _
+        block_comment_line_y + textbox_LineHeight(syntax_data), _
+        syntax_data->syntax_comment_color _
+    ) > 0, __LINE__
+textboxSyntaxSmoke_Require _
+    textboxSyntaxSmoke_CountPixels( _
+        text_left, block_comment_line_y, text_right, _
+        block_comment_line_y + textbox_LineHeight(syntax_data), _
+        RGB(255, 128, 0) _
+    ) > 0, __LINE__
 textboxSyntaxSmoke_Require _
     textboxSyntaxSmoke_CountPixels( _
         text_left, text_top, text_right, text_bottom, RGB(255, 128, 128) _
@@ -248,6 +285,30 @@ textboxSyntaxSmoke_Require _
         text_left, text_top, text_right, text_bottom, RGB(128, 0, 255) _
     ) > 0, __LINE__
 textboxSyntaxSmoke_Require syntax_data->text = TEXTBOX_SYNTAX_SMOKE_TEXT, __LINE__
+
+textboxSyntaxSmoke_Require _
+    textbox_SetSyntaxSemanticLookup(syntax_widget, 0) <> 0, __LINE__
+textboxSyntaxSmoke_Require _
+    textbox_GetSyntaxSemanticLookup(syntax_widget) = 0, __LINE__
+textboxSyntaxSmoke_Require _
+    textbox_SetText( _
+        syntax_widget, "identifier = 1" & Chr(10) & "IF identifier THEN", -1 _
+    ) <> 0, __LINE__
+backend_Clear RGB(0, 0, 0)
+gui_RenderAll
+textboxSyntaxSmoke_Require _
+    syntax_data->syntax_lookup_valid = 0 AndAlso _
+    syntax_data->syntax_lookup_count = 0, __LINE__
+textboxSyntaxSmoke_Require _
+    textbox_SetSyntaxSemanticLookup(syntax_widget, -1) <> 0, __LINE__
+textboxSyntaxSmoke_Require _
+    textbox_SetText(syntax_widget, TEXTBOX_SYNTAX_SMOKE_TEXT, -1) <> 0, _
+    __LINE__
+backend_Clear RGB(0, 0, 0)
+gui_RenderAll
+textboxSyntaxSmoke_Require _
+    syntax_data->syntax_lookup_valid <> 0 AndAlso _
+    syntax_data->syntax_lookup_serial = syntax_data->change_serial, __LINE__
 
 Dim As Integer two_digit_gutter = syntax_data->line_number_gutter_width
 textbox_SetHorizontalScrollbar syntax_widget, TEXTBOX_SCROLLBAR_ALWAYS
@@ -270,8 +331,13 @@ textboxSyntaxSmoke_Require _
 textboxSyntaxSmoke_Require _
     textbox_SetText(syntax_widget, "abc" & Chr(10) & "xyz", -1) <> 0, _
     __LINE__
+textboxSyntaxSmoke_Require _
+    syntax_data->change_serial <> syntax_data->syntax_lookup_serial, __LINE__
 backend_Clear RGB(0, 0, 0)
 gui_RenderAll
+textboxSyntaxSmoke_Require _
+    syntax_data->syntax_lookup_valid <> 0 AndAlso _
+    syntax_data->syntax_lookup_serial = syntax_data->change_serial, __LINE__
 Dim As Integer virtual_space
 textboxSyntaxSmoke_Require _
     textbox_PositionFromPoint( _
@@ -331,10 +397,35 @@ Dim As Integer continuation_row_pixels = textboxSyntaxSmoke_CountPixels( _
 textboxSyntaxSmoke_Require _
     numbered_row_pixels > continuation_row_pixels, __LINE__
 
+/'
+    The semantic table is intentionally bounded. A source that exceeds it
+    must retain the previous exact scanner behavior for names not indexed.
+'/
+Dim As String overflow_text = "PRINT LateSyntaxProcedure" & Chr(10)
+For symbol_index As Integer = 0 To _
+    TEXTBOX_SYNTAX_LOOKUP_CAPACITY + 14
+    overflow_text &= "SUB OverflowProcedure" & _
+        LTrim(Str(symbol_index)) & Chr(10) & "END SUB" & Chr(10)
+Next symbol_index
+overflow_text &= "SUB LateSyntaxProcedure" & Chr(10) & "END SUB"
+textboxSyntaxSmoke_Require _
+    textbox_SetText(syntax_widget, overflow_text, -1) <> 0, __LINE__
+backend_Clear RGB(0, 0, 0)
+gui_RenderAll
+textboxSyntaxSmoke_Require _
+    syntax_data->syntax_lookup_count = TEXTBOX_SYNTAX_LOOKUP_CAPACITY AndAlso _
+    syntax_data->syntax_lookup_complete = 0, __LINE__
+textboxSyntaxSmoke_Require _
+    textboxSyntaxSmoke_CountPixels( _
+        syntax_widget->ax + 2, syntax_widget->ay + 2, _
+        syntax_widget->ax + syntax_widget->w - 2, _
+        syntax_widget->ay + syntax_widget->h - 2, RGB(0, 255, 0) _
+    ) > 0, __LINE__
+
 gui_ResetForTest
 backend_Exit
 Screen 0
-Print "textbox_syntax_smoke: PASS (token colors, line numbers, and metadata)"
+Print "textbox_syntax_smoke: PASS (semantic index, fallback colors, and editor metadata)"
 End 0
 
 /' end of textbox_syntax_smoke.bas '/

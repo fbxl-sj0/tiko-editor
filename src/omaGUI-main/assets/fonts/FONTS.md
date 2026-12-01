@@ -27,8 +27,22 @@ The generator command is:
 font_gen.exe <font-file> <point-size> <symbol-prefix> <include-output> <atlas-output>
 ```
 
-The output is intentionally limited to printable ASCII because the existing
-gfxlib text API consumes one byte per character. DD text outside that range
-continues through the existing HTML escaping and fallback path.
+The default non-DOS build also includes `font_latin1_fallback.bi`, generated
+from Liberation Sans Regular at 10 points. It supplies U+00A0 through U+00FF,
+excluding the non-drawing soft hyphen U+00AD. Caller-supplied Unicode glyphs
+and font packs take precedence. Other scripts require a suitable font pack.
+
+To regenerate the fallback, supply `tools/latin1_fallback_codepoints.txt` as
+the Unicode list and `font_latin1` as the symbol prefix when running
+`font_gen`. Then extract its Unicode tables without duplicating the ASCII
+bitmaps:
+
+```text
+font_gen <LiberationSans-Regular.ttf> 10 font_latin1 generated.bi atlas.bmp tools/latin1_fallback_codepoints.txt 0 "SIL Open Font License 1.1"
+python tools/extract_latin1_fallback.py generated.bi assets/fonts/font_latin1_fallback.bi --replace
+```
+
+The generated bitmap data is covered by the SIL Open Font License in
+`OFL-1.1.txt`.
 
 <!-- end of FONTS.md -->

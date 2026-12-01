@@ -20,6 +20,9 @@
         - visual screenshot comparison
         - widget interaction tests
         - platform-native window manipulation
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #lang "fb"
@@ -42,9 +45,12 @@ If backend_IsResizable() = 0 Then
     End 11
 End If
 
-If backend_SetColorDepth(BACKEND_COLOR_DEPTH_256_COLOR) = 0 OrElse _
-   backend_GetColorDepth() <> BACKEND_COLOR_DEPTH_256_COLOR Then
+If backend_SetColorDepth(BACKEND_COLOR_DEPTH_256_COLOR) = 0 Then
     Print "color depth smoke failed: could not enter 8-bit mode"
+    End 12
+End If
+If backend_GetColorDepth() <> BACKEND_COLOR_DEPTH_256_COLOR Then
+    Print "color depth smoke failed: active 8-bit mode was not retained"
     End 12
 End If
 
@@ -53,6 +59,10 @@ pixelValue = Point(10, 10)
 If pixelValue <> 180 Then
     Print "color depth smoke failed: 8-bit red index was"; pixelValue
     End 13
+End If
+If backend_GetColorDepth() <> BACKEND_COLOR_DEPTH_256_COLOR Then
+    Print "color depth smoke failed: active 8-bit mode was not retained"
+    End 12
 End If
 
 backend_PSet 11, 10, RGB(225, 225, 225)
@@ -68,9 +78,12 @@ If redValue <> 255 OrElse greenValue <> 255 OrElse blueValue <> 255 Then
     End 15
 End If
 
-If backend_SetColorDepth(BACKEND_COLOR_DEPTH_16_COLOR) = 0 OrElse _
-   backend_GetColorDepth() <> BACKEND_COLOR_DEPTH_16_COLOR Then
+If backend_SetColorDepth(BACKEND_COLOR_DEPTH_16_COLOR) = 0 Then
     Print "color depth smoke failed: could not enter 4-bit mode"
+    End 16
+End If
+If backend_GetColorDepth() <> BACKEND_COLOR_DEPTH_16_COLOR Then
+    Print "color depth smoke failed: active 4-bit mode was not retained"
     End 16
 End If
 
@@ -80,10 +93,17 @@ If pixelValue <> 4 Then
     Print "color depth smoke failed: 4-bit nearest red index was"; pixelValue
     End 17
 End If
+If backend_GetColorDepth() <> BACKEND_COLOR_DEPTH_16_COLOR Then
+    Print "color depth smoke failed: active 4-bit mode was not retained"
+    End 16
+End If
 
-If backend_SetColorDepth(BACKEND_COLOR_DEPTH_MONOCHROME) = 0 OrElse _
-   backend_GetColorDepth() <> BACKEND_COLOR_DEPTH_MONOCHROME Then
+If backend_SetColorDepth(BACKEND_COLOR_DEPTH_MONOCHROME) = 0 Then
     Print "color depth smoke failed: could not enter 1-bit mode"
+    End 18
+End If
+If backend_GetColorDepth() <> BACKEND_COLOR_DEPTH_MONOCHROME Then
+    Print "color depth smoke failed: active monochrome mode was not retained"
     End 18
 End If
 
@@ -105,6 +125,10 @@ backend_PSet 11, 10, RGB(0, 0, 0)
 If Point(10, 10) <> 1 OrElse Point(11, 10) <> 0 Then
     Print "color depth smoke failed: monochrome pixels were not black/white"
     End 21
+End If
+If backend_GetColorDepth() <> BACKEND_COLOR_DEPTH_MONOCHROME Then
+    Print "color depth smoke failed: active monochrome mode was not retained"
+    End 18
 End If
 
 oldDepth = backend_GetColorDepth()

@@ -12,7 +12,7 @@
 
         - load a representative HTML file through the public API
         - verify supported markup, entities, safety limits, and reflow
-        - exercise link callbacks, polling, wheel, key, and scrollbar input
+        - exercise link callbacks, polling, drag, wheel, key, and scrollbar input
         - verify application-provided image schemes and ownership transfer
         - render and destroy the widget through the ordinary GUI manager
 
@@ -21,6 +21,9 @@
         - network access or external link launching
         - visual screenshot comparisons
         - DD-reader-specific behavior
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 
 #lang "fb"
@@ -31,6 +34,9 @@
 
 Const HTMLVIEW_SMOKE_WIDTH As Integer = 640
 Const HTMLVIEW_SMOKE_HEIGHT As Integer = 480
+Const HTMLVIEW_SMOKE_DRAG_DISTANCE As Integer = 40
+' Keep one touch identity across the simulated press, move, and release.
+Const HTMLVIEW_SMOKE_TOUCH_ID As Integer = 77
 
 Dim Shared As Integer htmlviewSmokeCallbackCount
 Dim Shared As Integer htmlviewSmokeContextCount
@@ -153,6 +159,19 @@ Sub htmlviewSmoke_Click(ByVal x As Integer, ByVal y As Integer)
     input_MockMouse x, y, 1
     gui_UpdateAll
     input_MockMouse x, y, 0
+    gui_UpdateAll
+End Sub
+
+
+Sub htmlviewSmoke_Touch( _
+    ByVal x As Integer, ByVal y As Integer, ByVal pressed As Integer _
+)
+    If pressed <> 0 Then
+        input_MockTouchCount 1
+        input_MockTouch 0, x, y, 77
+    Else
+        input_MockTouchCount 0
+    End If
     gui_UpdateAll
 End Sub
 
@@ -324,6 +343,19 @@ htmlview_SetLinkHandler _
 item = htmlviewSmoke_FindLinkItem(viewData)
 AssertTrue item <> 0, "anchor produces a linked layout item"
 If item <> 0 Then
+    htmlview_SetScroll htmlWidget, item->y - 20
+    clickX = htmlWidget->ax + 1 + viewData->padding + item->x + 1
+    clickY = htmlWidget->ay + 1 + viewData->padding + _
+        item->y - htmlview_GetScroll(htmlWidget) + 1
+    scrollBefore = htmlview_GetScroll(htmlWidget)
+    htmlviewSmoke_Touch clickX, clickY, -1
+    htmlviewSmoke_Touch clickX, clickY - 40, -1
+    AssertTrue htmlview_GetScroll(htmlWidget) = scrollBefore + 40, _
+        "dragging the document moves content with the pointer"
+    htmlviewSmoke_Touch clickX, clickY - 40, 0
+    AssertTrue htmlviewSmokeCallbackCount = 0, _
+        "a document drag cancels the link press"
+
     htmlview_SetScroll htmlWidget, item->y - 20
     clickX = htmlWidget->ax + 1 + viewData->padding + item->x + 1
     clickY = htmlWidget->ay + 1 + viewData->padding + _

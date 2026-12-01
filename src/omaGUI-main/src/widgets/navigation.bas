@@ -3,10 +3,18 @@
     File: navigation.bas
     Purpose: Bridge scope navigation to the current widget registry.
     Responsibilities: Validate weak identities and dispatch controller activation after widget updates.
-    This file does not contain application commands or a second event queue.
+    Targets: FreeBASIC fb dialect; opt-in OMAGUI_NAVIGATION_EXTENSIONS profile.
+    Module API boundary: implements scope, focus and directional navigation over the widget registry.
+
+    This file intentionally does NOT contain:
+        - application commands
+        - a second event queue
 
     The navigation profile is opt-in through OMAGUI_NAVIGATION_EXTENSIONS.
     All state belongs to the GUI thread, like the core registry and input frame.
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Implements the public interface declared in navigation.bi.
 '/
 
 #lang "fb"
@@ -53,8 +61,14 @@ Function gui_BeginInputScope(ByVal nm As String, ByVal x As Integer, _
     Return root
 End Function
 
+Private Dim Shared As Integer navigationDefaultButtonStyle = -1
+
+Sub gui_SetNavigationDefaultButtonStyle(ByVal enabled As Integer)
+    navigationDefaultButtonStyle = enabled
+End Sub
+
 Sub gui_NavigationAttach(ByVal w As Widget Ptr)
-    If w->destroy = @button_Destroy Then
+    If navigationDefaultButtonStyle <> 0 AndAlso w->destroy = @button_Destroy Then
         button_SetFlatStyle w, current_theme.bg_widget, current_theme.text_main, _
             current_theme.bg_select, current_theme.text_select, current_theme.bg_select, current_theme.text_select
     End If

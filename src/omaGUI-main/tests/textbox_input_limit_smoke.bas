@@ -3,7 +3,10 @@
     File: textbox_input_limit_smoke.bas
     Purpose: Verify opt-in byte limits without changing ordinary editor behavior.
     Responsibilities: test typing, selection, paste, history and atomic commands.
-    This file contains no VB policies, host clipboard access or platform APIs.
+    This file intentionally does NOT contain: VB policies, host clipboard access or platform APIs.
+
+    Targets: FreeBASIC fb dialect; use the owning project's selected build profile.
+    Module API: Standalone qualification executable; no application or library entry point.
 '/
 #lang "fb"
 #define OMAGUI_IMPLEMENTATION
@@ -88,6 +91,28 @@ textbox_SetInputLimit(editor, 0)
 textbox_SetCursorPosition(editor, 3)
 input_MockText("defgh"): gui_UpdateAll()
 Require(textbox_GetText(editor) = "abcdefgh", "clearing limit restores unlimited typing")
+
+' A byte limit must never leave part of a UTF-8 character in the editor.
+Dim As String accented = Chr(&HC3, &HA9)
+textbox_SetInputLimit(editor, 2)
+textbox_SetText(editor, "", -1)
+input_MockText("a" & accented): gui_UpdateAll()
+Require(textbox_GetText(editor) = "a", "typing truncates before a partial UTF-8 character")
+textbox_SetInputLimit(editor, 1)
+textbox_SetText(editor, "x", -1)
+textbox_SetSelectionRange(editor, 0, 1)
+input_MockText(accented): gui_UpdateAll()
+Require(textbox_GetText(editor) = "x" AndAlso textbox_GetSelectedText(editor) = "x", _
+    "a character that cannot fit preserves the selection")
+textbox_SetInputLimit(editor, 4)
+textbox_SetText(editor, "", -1)
+Dim As String emoji = Chr(&HF0, &H9F, &H98, &H80)
+input_MockText(emoji & "x"): gui_UpdateAll()
+Require(textbox_GetText(editor) = emoji, "a complete four-byte character fits exactly")
+textbox_SetInputLimit(editor, 3)
+textbox_SetText(editor, "", -1)
+input_MockText(emoji): gui_UpdateAll()
+Require(textbox_GetText(editor) = "", "an oversized four-byte character is blocked")
 gui_ResetForTest(): backend_Exit(): Screen 0
 If Len(diagnostics) Then Print diagnostics;
 Print "textbox_input_limit_smoke: "; checks; " checks, "; failures; " failures"
