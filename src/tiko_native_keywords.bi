@@ -455,6 +455,7 @@ Private Function tiko_KeywordOptionsCreate( _
     gui_AddGeneratedWidget(childWidget)
     gui_SetParent(childWidget, dialogData->windowWidget)
 
+    gui_SetCancelAction(gui_FindWidget("tiko_keyword_options_cancel"), -1)
     gui_SetModalRoot(root)
     gui_BringToFront(root)
     Return root

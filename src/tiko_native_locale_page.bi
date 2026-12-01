@@ -108,6 +108,14 @@ Private Sub tiko_LocalePageSelect(ByVal w As Widget Ptr)
     d->browseDialog = tiko_DialogBrowseFile(d->owner, initialDirectory)
 End Sub
 
+Private Function tiko_LocalePageAdd(ByVal child As Widget Ptr, ByVal parent As Widget Ptr) As Integer
+    If child = 0 OrElse parent = 0 Then Return 0
+    gui_AddGeneratedWidget(child)
+    gui_SetParent(child, parent)
+    Return -1
+End Function
+
+
 Private Sub tiko_LocaleNameDestroy(ByVal w As Widget Ptr)
     If w->data <> 0 Then Delete Cast(TikoLocaleNameDialogData Ptr, w->data)
 End Sub
@@ -159,24 +167,29 @@ Private Sub tiko_LocalePageNew(ByVal w As Widget Ptr)
         gui_RemoveWidget(root->name)
         Return
     End If
-    gui_AddGeneratedWidget(nameData->windowWidget)
-    gui_SetParent(nameData->windowWidget, root)
+    If tiko_LocalePageAdd(nameData->windowWidget, root) = 0 Then _
+        Goto create_failed
     subwindow_SetCloseHandler(nameData->windowWidget, @tiko_LocaleNameCancel)
     Dim As Widget Ptr child = label_Create("tiko_locale_new_label", tiko_TranslateUI("Language filename (*.lang)"), 16, 38)
-    gui_AddGeneratedWidget(child) : gui_SetParent(child, nameData->windowWidget)
+    If tiko_LocalePageAdd(child, nameData->windowWidget) = 0 Then Goto create_failed
     nameData->filenameText = textbox_Create("tiko_locale_new_filename", "new_language.lang", 16, 58, 388, 24, 0, 0, TEXTBOX_SCROLLBAR_NONE)
+    If tiko_LocalePageAdd(nameData->filenameText, nameData->windowWidget) = 0 Then Goto create_failed
     textbox_SetMaxTextBytes(nameData->filenameText, TIKO_LOCALE_FILENAME_MAX_BYTES)
-    gui_AddGeneratedWidget(nameData->filenameText) : gui_SetParent(nameData->filenameText, nameData->windowWidget)
     nameData->statusLabel = label_Create("tiko_locale_new_status", "", 16, 86, RGB(140, 0, 0))
-    gui_AddGeneratedWidget(nameData->statusLabel) : gui_SetParent(nameData->statusLabel, nameData->windowWidget)
+    If tiko_LocalePageAdd(nameData->statusLabel, nameData->windowWidget) = 0 Then Goto create_failed
     child = button_Create("tiko_locale_new_create", tiko_TranslateUI("Create"), 244, 108, 72, 26, @tiko_LocaleNameAccept)
+    If tiko_LocalePageAdd(child, nameData->windowWidget) = 0 Then Goto create_failed
     button_SetDefault(child, -1)
-    gui_AddGeneratedWidget(child) : gui_SetParent(child, nameData->windowWidget)
     child = button_Create("tiko_locale_new_cancel", tiko_TranslateUI("Cancel"), 328, 108, 72, 26, @tiko_LocaleNameCancel)
-    gui_AddGeneratedWidget(child) : gui_SetParent(child, nameData->windowWidget)
+    If tiko_LocalePageAdd(child, nameData->windowWidget) = 0 Then Goto create_failed
+    gui_SetCancelAction(gui_FindWidget("tiko_locale_new_cancel"), -1)
     gui_SetModalRoot(root)
     gui_BringToFront(root)
     gui_SetFocus(nameData->filenameText)
+    Return
+create_failed:
+    d->nameDialog = 0
+    gui_RemoveWidget(root->name)
 End Sub
 
 Private Sub tiko_LocalePageEdit(ByVal w As Widget Ptr)
@@ -215,13 +228,6 @@ Private Sub tiko_LocalePageDelete(ByVal w As Widget Ptr)
     gui_BringToFront(d->deleteDialog)
 End Sub
 
-Private Function tiko_LocalePageAdd(ByVal child As Widget Ptr, ByVal parent As Widget Ptr) As Integer
-    If child = 0 Then Return 0
-    gui_AddGeneratedWidget(child)
-    gui_SetParent(child, parent)
-    Return -1
-End Function
-
 Private Function tiko_LocalePageCreate(ByVal parent As Widget Ptr, ByVal pageWidth As Integer, ByVal pageHeight As Integer) As Widget Ptr
     Dim As Widget Ptr page = New Widget
     Dim As TikoLocalePageData Ptr d = New TikoLocalePageData
@@ -247,11 +253,13 @@ Private Function tiko_LocalePageCreate(ByVal parent As Widget Ptr, ByVal pageWid
     d->phraseGroup = tiko_CreateDialogGroup(page, "tiko_locale_phrase_group", tiko_TranslateUI("Phrases"), 0, 58, page->w, 288)
     If d->groupWidget = 0 OrElse d->phraseGroup = 0 Then Goto create_failed
     d->selectButton = button_Create("tiko_locale_select", tiko_TranslateUI("Select"), 40, 22, 75, 26, @tiko_LocalePageSelect)
+    If tiko_LocalePageAdd(d->selectButton, page) = 0 Then Goto create_failed
     d->newButton = button_Create("tiko_locale_new", tiko_TranslateUI("New File"), 117, 22, 75, 26, @tiko_LocalePageNew)
+    If tiko_LocalePageAdd(d->newButton, page) = 0 Then Goto create_failed
     d->editButton = button_Create("tiko_locale_edit", tiko_TranslateUI("Edit"), 194, 22, 75, 26, @tiko_LocalePageEdit)
+    If tiko_LocalePageAdd(d->editButton, page) = 0 Then Goto create_failed
     d->deleteButton = button_Create("tiko_locale_delete_button", tiko_TranslateUI("Delete"), 271, 22, 75, 26, @tiko_LocalePageDelete)
-    If tiko_LocalePageAdd(d->selectButton, page) = 0 OrElse tiko_LocalePageAdd(d->newButton, page) = 0 OrElse _
-       tiko_LocalePageAdd(d->editButton, page) = 0 OrElse tiko_LocalePageAdd(d->deleteButton, page) = 0 Then Goto create_failed
+    If tiko_LocalePageAdd(d->deleteButton, page) = 0 Then Goto create_failed
     d->phraseList = listbox_Create("tiko_locale_phrases", 8, 78, page->w - 16, 160)
     If tiko_LocalePageAdd(d->phraseList, page) = 0 Then Goto create_failed
     listbox_SetColumn(d->phraseList, 0, tiko_TranslateUI("Index"), 52)
@@ -263,13 +271,15 @@ Private Function tiko_LocalePageCreate(ByVal parent As Widget Ptr, ByVal pageWid
         listbox_AddItem(d->phraseList, Right("00000" & LTrim(Str(keyIndex)), 5) & Chr(9) & tiko_EnglishLocale(keyIndex))
     Next keyIndex
     d->englishLabel = label_Create("tiko_locale_english_label", tiko_TranslateUI("English"), 8, 246)
+    If tiko_LocalePageAdd(d->englishLabel, page) = 0 Then Goto create_failed
     d->translatedLabel = label_Create("tiko_locale_translated_label", "", 8, 292)
+    If tiko_LocalePageAdd(d->translatedLabel, page) = 0 Then Goto create_failed
     d->englishText = textbox_Create("tiko_locale_english", "", 8, 264, page->w - 16, 24, 0, 0, TEXTBOX_SCROLLBAR_NONE)
+    If tiko_LocalePageAdd(d->englishText, page) = 0 Then Goto create_failed
     d->translatedText = textbox_Create("tiko_locale_translation", "", 8, 310, page->w - 16, 24, 0, 0, TEXTBOX_SCROLLBAR_NONE)
+    If tiko_LocalePageAdd(d->translatedText, page) = 0 Then Goto create_failed
     d->statusLabel = label_Create("tiko_locale_status", "", 8, 350, RGB(80, 80, 80))
-    If tiko_LocalePageAdd(d->englishLabel, page) = 0 OrElse tiko_LocalePageAdd(d->translatedLabel, page) = 0 OrElse _
-       tiko_LocalePageAdd(d->englishText, page) = 0 OrElse tiko_LocalePageAdd(d->translatedText, page) = 0 OrElse _
-       tiko_LocalePageAdd(d->statusLabel, page) = 0 Then Goto create_failed
+    If tiko_LocalePageAdd(d->statusLabel, page) = 0 Then Goto create_failed
     textbox_SetReadOnly(d->englishText, -1)
     textbox_SetMaxTextBytes(d->translatedText, TIKO_LOCALE_PHRASE_MAX_BYTES)
     tiko_LocalePageSetEditing(d, 0)

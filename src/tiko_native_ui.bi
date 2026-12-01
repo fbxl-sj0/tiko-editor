@@ -240,6 +240,11 @@ Private Sub tiko_SetMenuItemDetails(ByVal menuWidget As Widget Ptr, ByVal itemIn
 End Sub
 
 Private Sub tiko_MenuBarSwitch(ByVal context As Any Ptr, ByVal direction As Integer)
+    ' A zero direction reports a closed popup. Clear the bar highlight.
+    If direction = 0 Then
+        tiko_ActiveMenuIndex = -1
+        Exit Sub
+    End If
     If tiko_ActiveMenuIndex < 0 OrElse tiko_ActiveMenuIndex >= TIKO_MENU_COUNT Then Exit Sub
     Dim As Integer menuIndex = tiko_ActiveMenuIndex + direction
     If menuIndex < 0 Then menuIndex = TIKO_MENU_COUNT - 1

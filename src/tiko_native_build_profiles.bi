@@ -1489,6 +1489,7 @@ Private Function tiko_BuildProfilesDialogCreate() As Widget Ptr
     )
     tiko_BuildProfilesSetCompilerExpanded(dialogData, _
         IIf(Cast(TextBoxData Ptr, dialogData->compilerPathBox->data)->text <> "", -1, 0))
+    gui_SetCancelAction(gui_FindWidget("tiko_build_profiles_cancel"), -1)
     gui_SetModalRoot(root)
     gui_BringToFront(root)
     Return root

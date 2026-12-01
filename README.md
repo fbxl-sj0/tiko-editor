@@ -29,11 +29,13 @@ features are ported.
   enabled
 - Rename a saved source file while retaining the editor's dirty state
 - Load, save, and close session files in Tiko's UTF-16 format, preserving open
-  files, the active tab, caret positions, bookmarks, and serialized
-  breakpoint/fold metadata
+  files, the active tab, both split panes' caret and scroll positions, divider
+  placement, bookmarks, and serialized breakpoint/fold metadata
 - Load and save project files, add source files, change a project's Main,
   Module, Normal, Resource, or Header role from the tab or status-bar context
-  menu, and remove a source from its project without deleting it from disk
+  menu, and remove a source from its project without deleting it from disk.
+  Project files preserve split orientation, pane focus, caret and scroll
+  positions, and divider placement
 - Open recent source files and projects, and open a source file as an unsaved
   template
 - Create projects from the reference-style Project Options dialog; Cancel
@@ -91,7 +93,12 @@ features are ported.
 - Choose Compact Menus in Environment Options to reduce the menu and side-panel
   row heights; this preference is stored with native settings
 - Select English, German, French, Spanish, Norwegian, or Simplified Chinese
-  from the shipped localization catalogs; restart Tiko to apply the change
+  from the shipped localization catalogs, or import a UTF-16 `.lang` file.
+  Localization also creates and edits user catalogs against the protected
+  English phrases. Edits to shipped languages save an override in the user's
+  `languages` settings directory; Delete removes only that override. Explicit
+  Save retains the file, while Options Cancel discards unfinished edits.
+  Restart Tiko to apply the selected language
 - Manage up to 256 project/open documents with dirty markers and discard prompts;
   the tab context menu can close all tabs, other tabs, or tabs on either side.
   The tab strip's previous/next controls reach hidden tabs, and its tab-list
@@ -117,6 +124,7 @@ features are ported.
   scaling. Build configurations can be reordered while retaining their IDs;
   the Compiler button shows or hides the optional executable override without
   covering the checklist. User Tools can browse for a working folder
+  and select accelerators from the supported A-Z, 0-9, and F1-F12 keys
 - Choose an indentation width and whether Tab inserts spaces or tab characters,
   convert tabs to spaces, and set saved source line endings to CRLF or LF from
   the status bar; source encoding can be ANSI (Windows-1252), UTF-8, UTF-8 with
@@ -125,7 +133,8 @@ features are ported.
   and Ctrl+0
 - Split the active source into left/right or top/bottom panes with Ctrl+\ or
   Ctrl+Shift+\; both panes share edits and undo history while keeping separate
-  caret and scroll positions
+  caret and scroll positions. Project files preserve each pane's caret, scroll
+  position, focus, and divider placement
 - Move the explorer to either side of the editor, hide it to reclaim the space,
   and restore the window to its startup dimensions
 - Collapse and expand FreeBASIC procedure bodies with the View menu or F8,
@@ -183,7 +192,9 @@ features are ported.
 - Start a GDB/MI debugging session after a `-g` build, with Continue, Break,
   Step Into, Step Over, Step Out, Stop, Run to Cursor, source navigation, and
   saved source breakpoints; paused sessions show sorted frame locals and their
-  current values. Set `TIKO_GDB` to select a GDB executable
+  current values. Set `TIKO_GDB` to select a GDB executable. Without that
+  override, Windows checks for `gdb/gdb.exe` beside the native executable and
+  the legacy `bin/gdb/gdb.exe` location before trying `gdb` from `PATH`
 - Open the TODO/FIXME list for open documents and the editable project or user
   Notes page
   directly from the View menu
@@ -316,7 +327,8 @@ fallback where a system clipboard is unavailable.
 
 The saved references remain under `screenshots/tiko_shots`. Native comparison
 captures and their overview are under `screenshots/native`. Full-size pairs
-covering all 21 original screens and popups are in `screenshots/native/comparisons`.
+covering the 21 original screens and popups, plus the dark and light main editor,
+are in `screenshots/native/comparisons`.
 
 The application dialog test requires a private settings directory. From the
 repository root, compile it and supply an existing temporary directory:
@@ -334,6 +346,20 @@ the PNG captures, full-size reference pairs, and overview with Pillow installed:
 ```sh
 python3 tools/compare_tiko_screenshots.py --captures /tmp/tiko-test-images
 ```
+
+The main editor capture uses a separate copy of the actual legacy sources and
+project metadata. Prepare and capture it before regenerating the comparisons:
+
+```sh
+python3 tools/prepare_tiko_visual_project.py /tmp/tiko-visual-project
+fbc -g -exx -i src/omaGUI-main tests/tiko_main_visual.bas -x /tmp/tiko-main-visual
+TIKO_TEST_CONFIG=/tmp/tiko-test-settings /tmp/tiko-main-visual /tmp/tiko-visual-project/tiko.tiko /tmp/tiko-test-images
+python3 tools/compare_tiko_screenshots.py --captures /tmp/tiko-test-images
+```
+
+`tests/tiko_localization_smoke.bas` uses the same private settings convention
+to check new catalogs, Unicode phrases, selection, imports, user overrides,
+English protection, cancellation, and nested deletion confirmation.
 
 Set `OMAGUI_TEST_LOG` to a log-file path to retain individual assertions while
 the graphics screen owns standard output. The toolkit's

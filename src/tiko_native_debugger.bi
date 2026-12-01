@@ -357,6 +357,38 @@ Private Function tiko_DebuggerAbsolutePath(ByVal filename As String) As String
 End Function
 
 
+Private Function tiko_DebuggerExecutablePath() As String
+
+    Dim As String configuredPath = Environ("TIKO_GDB")
+
+    If configuredPath <> "" Then Return configuredPath
+
+#If Defined(__FB_WIN32__)
+    Dim As String executableDirectory = ExePath()
+    Dim As String pathSeparator = Chr(92)
+    Dim As String bundledPath
+
+    If executableDirectory <> "" Then
+        If Right(executableDirectory, 1) <> pathSeparator AndAlso _
+           Right(executableDirectory, 1) <> "/" Then _
+            executableDirectory &= pathSeparator
+
+        ' Native builds place GDB beside the binary; legacy installs keep it
+        ' under bin/gdb relative to the application directory.
+        bundledPath = executableDirectory & "gdb" & pathSeparator & "gdb.exe"
+        If tiko_NativeFileExists(bundledPath) <> 0 Then Return bundledPath
+
+        bundledPath = executableDirectory & "bin" & pathSeparator & _
+            "gdb" & pathSeparator & "gdb.exe"
+        If tiko_NativeFileExists(bundledPath) <> 0 Then Return bundledPath
+    End If
+#EndIf
+
+    Return "gdb"
+
+End Function
+
+
 Private Function tiko_DebuggerPathsEqual( _
     ByVal firstPath As String, ByVal secondPath As String _
 ) As Integer
@@ -984,13 +1016,17 @@ Private Sub tiko_DebuggerReadOutput()
     Dim As Integer fileNumber
     Dim As Integer readCount
     Dim As Integer newlinePosition
+    Dim As Integer openError
     Dim As LongInt fileLength
     Dim As String chunkText
 
     If tiko_DebuggerLogPath = "" Then Exit Sub
     fileNumber = FreeFile
-    If Open(tiko_DebuggerLogPath For Binary Access Read As #fileNumber) <> 0 Then _
-        Exit Sub
+    ' GDB writes this log in another process while the editor reads it.
+    openError = Open( _
+        tiko_DebuggerLogPath For Binary Access Read Shared As #fileNumber _
+    )
+    If openError <> 0 Then Exit Sub
 
     fileLength = LOF(fileNumber)
     If fileLength > TIKO_DEBUGGER_LOG_LIMIT Then
@@ -1035,7 +1071,9 @@ Private Sub tiko_DebuggerReadOutput()
         tiko_DebuggerPendingText &= chunkText
     End If
 
-    While (newlinePosition = Instr(tiko_DebuggerPendingText, Chr(10))) > 0
+    Do
+        newlinePosition = Instr(tiko_DebuggerPendingText, Chr(10))
+        If newlinePosition <= 0 Then Exit Do
         Dim As String recordText = _
             Left(tiko_DebuggerPendingText, newlinePosition - 1)
         tiko_DebuggerPendingText = Mid( _
@@ -1043,15 +1081,18 @@ Private Sub tiko_DebuggerReadOutput()
         )
         If Right(recordText, 1) = Chr(13) Then _
             recordText = Left(recordText, Len(recordText) - 1)
-        If recordText = "(gdb)" Then tiko_DebuggerSawPrompt = -1
-        If Left(recordText, 4) = "^ex" Then
+        ' GDB's MI prompt includes a trailing space on current releases.
+        If RTrim(recordText) = "(gdb)" Then
+            tiko_DebuggerSawPrompt = -1
+        Elseif Left(recordText, 5) = "^exit" Then
             tiko_DebuggerProcessRecord(recordText)
             tiko_DebuggerRelease
             tiko_SetStatus("Debugger stopped")
             Exit Sub
+        Else
+            tiko_DebuggerProcessRecord(recordText)
         End If
-        tiko_DebuggerProcessRecord(recordText)
-    Wend
+    Loop
 
 End Sub
 
@@ -1153,8 +1194,7 @@ Sub tiko_DebuggerStart( _
         Return
     End If
 
-    debuggerPath = Environ("TIKO_GDB")
-    If debuggerPath = "" Then debuggerPath = "gdb"
+    debuggerPath = tiko_DebuggerExecutablePath()
     tiko_DebuggerLogPath = tiko_MakeTemporaryPath("debuglog")
     If tiko_DebuggerLogPath = "" Then
         tiko_SetStatus("Could not create a debugger output log")
@@ -1170,6 +1210,11 @@ Sub tiko_DebuggerStart( _
     End If
     shellCommand = quotedDebugger & _
         " --quiet --interpreter=mi2 > " & quotedOutput & " 2>&1"
+#If Defined(__FB_WIN32__)
+    ' Open Pipe uses cmd.exe; keep the full command together when its paths
+    ' are individually quoted, as required by cmd.exe's /c parsing rules.
+    shellCommand = Chr(34) & shellCommand & Chr(34)
+#EndIf
     If Len(shellCommand) > TIKO_MAX_SHELL_COMMAND_BYTES Then
         tiko_DebuggerLogPath = ""
         tiko_SetStatus("The GDB command exceeds the native command limit")

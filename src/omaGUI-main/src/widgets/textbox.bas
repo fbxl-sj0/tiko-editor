@@ -8596,7 +8596,7 @@ End Sub
 Sub textbox_SetFont(ByVal w As Widget Ptr, ByVal font_id As Integer)
     If w = 0 OrElse w->data = 0 OrElse w->destroy <> @textbox_Destroy Then Exit Sub
     If font_id < BACKEND_FONT_DEFAULT OrElse _
-       font_id > BACKEND_FONT_LIBERATION_SANS_BOLD Then font_id = BACKEND_FONT_DEFAULT
+       font_id > BACKEND_FONT_LAST Then font_id = BACKEND_FONT_DEFAULT
     Dim As TextBoxData Ptr d = Cast(TextBoxData Ptr, w->data)
     If d->font_id = font_id Then Exit Sub
     d->font_id = font_id

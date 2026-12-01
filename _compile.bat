@@ -21,6 +21,8 @@ if not exist "bin\LICENSES" mkdir "bin\LICENSES"
 if errorlevel 1 exit /b 1
 copy /Y "src\omaGUI-main\assets\fonts\cascadia_mono.ogf" "bin\assets\fonts\"
 if errorlevel 1 exit /b 1
+copy /Y "src\omaGUI-main\assets\fonts\cascadia_mono_9.ogf" "bin\assets\fonts\"
+if errorlevel 1 exit /b 1
 copy /Y "src\omaGUI-main\assets\fonts\terminal_spleen_8x16.ogf" "bin\assets\fonts\"
 if errorlevel 1 exit /b 1
 copy /Y "src\omaGUI-main\assets\fonts\noto_sans_cjk_sc.ogf" "bin\assets\fonts\"

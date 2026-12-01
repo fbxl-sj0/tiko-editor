@@ -21,6 +21,11 @@ The small Arial-derived files remain for compatibility with existing omaGUI
 layout tests. New application headings use the Liberation bitmap faces so the
 visual result does not depend on a host font installation.
 
+Tiko also bundles `cascadia_mono_9.ogf`, a separate 9-point Cascadia Mono face
+for the editor's keyword-list controls. The original Cascadia Mono font is
+included as `CascadiaMono-Regular.ttf`; the raster pack and source font use
+the SIL Open Font License in `../../LICENSES/Cascadia-Mono-OFL.txt`.
+
 The generator command is:
 
 ```text

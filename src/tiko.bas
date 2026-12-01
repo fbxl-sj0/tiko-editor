@@ -66,6 +66,8 @@ Const TIKO_BUILD_RESULT_NONE As Integer = 0
 Const TIKO_BUILD_RESULT_SUCCESS As Integer = 1
 Const TIKO_BUILD_RESULT_FAILURE As Integer = 2
 Const TIKO_SPLIT_DIVIDER_SIZE As Integer = 2
+' Keep a visible editor, gutter, and scrollbar on each side of a split.
+Const TIKO_SPLIT_MIN_PANE_EXTENT As Integer = 48
 ' omaGUI reports the right mouse button in bit 1 of its button mask.
 Const TIKO_MOUSE_BUTTON_RIGHT As Integer = 2
 Const TIKO_OUTPUT_HEIGHT As Integer = 128
@@ -333,6 +335,8 @@ Const TIKO_USER_TOOL_STARTUP As Integer = 3
 Const TIKO_SPLIT_NONE As Integer = 0
 Const TIKO_SPLIT_LEFT_RIGHT As Integer = 1
 Const TIKO_SPLIT_TOP_BOTTOM As Integer = 2
+' Persisted window coordinates fit the signed coordinate range used by gfxlib.
+Const TIKO_MAX_WINDOW_COORDINATE As Integer = 32767
 Const TIKO_FUNCTIONS_VIEW_TREE As Integer = 0
 Const TIKO_FUNCTIONS_VIEW_LIST As Integer = 1
 
@@ -360,6 +364,17 @@ Type TikoDocument
     ' Extra caret columns are persisted separately from source byte offsets.
     As Integer cursor_virtual_space
     As Integer vertical_scroll
+    ' Split panes share text while retaining independent caret, scroll, and
+    ' divider state.
+    As Integer primary_cursor_pos
+    As Integer primary_cursor_virtual_space
+    As Integer primary_vertical_scroll
+    As Integer secondary_cursor_pos
+    As Integer secondary_cursor_virtual_space
+    As Integer secondary_vertical_scroll
+    As Integer split_mode
+    As Integer split_position_x, split_position_y
+    As Integer split_focus
     As Integer dirty
     As Integer file_encoding
     As Integer saved_file_encoding
@@ -812,6 +827,7 @@ Declare Function tiko_TextIndicator( _
     ByRef indicatorStyle As Integer _
 ) As Integer
 Declare Sub tiko_CaptureActiveDocument()
+Declare Sub tiko_ResetDocumentSplitState(ByVal documentIndex As Integer)
 Declare Sub tiko_DisplayDocument(ByVal documentIndex As Integer)
 Declare Sub tiko_ClearDocumentRecords()
 Declare Sub tiko_ClearDocumentView()
@@ -2442,6 +2458,8 @@ Private Sub tiko_ResizeWidgets()
     Dim As Integer findInputWidth
     Dim As Integer contentWidth
     Dim As Integer firstEditorExtent
+    Dim As Integer maximumFirstExtent
+    Dim As Integer savedDividerPosition
     Dim As Integer remainingEditorExtent
     Dim As Integer previousButtonX
     Dim As Integer nextButtonX
@@ -2523,6 +2541,24 @@ Private Sub tiko_ResizeWidgets()
            tiko_EditorSecondary <> 0 Then
             firstEditorExtent = _
                 (contentWidth - TIKO_SPLIT_DIVIDER_SIZE) \ 2
+            maximumFirstExtent = contentWidth - _
+                TIKO_SPLIT_DIVIDER_SIZE - TIKO_SPLIT_MIN_PANE_EXTENT
+            If contentWidth >= _
+               (TIKO_SPLIT_MIN_PANE_EXTENT * 2) + _
+               TIKO_SPLIT_DIVIDER_SIZE Then
+                savedDividerPosition = 0
+                If tiko_ActiveDocument >= 0 AndAlso _
+                   tiko_ActiveDocument < tiko_DocumentCount Then _
+                    savedDividerPosition = tiko_Documents( _
+                        tiko_ActiveDocument _
+                    ).split_position_x
+                If savedDividerPosition > 0 Then _
+                    firstEditorExtent = savedDividerPosition - contentLeft
+                If firstEditorExtent < TIKO_SPLIT_MIN_PANE_EXTENT Then _
+                    firstEditorExtent = TIKO_SPLIT_MIN_PANE_EXTENT
+                If firstEditorExtent > maximumFirstExtent Then _
+                    firstEditorExtent = maximumFirstExtent
+            End If
             remainingEditorExtent = _
                 contentWidth - firstEditorExtent - TIKO_SPLIT_DIVIDER_SIZE
             tiko_EditorPrimary->w = firstEditorExtent
@@ -2537,6 +2573,24 @@ Private Sub tiko_ResizeWidgets()
                tiko_EditorSecondary <> 0 Then
             firstEditorExtent = _
                 (editorHeight - TIKO_SPLIT_DIVIDER_SIZE) \ 2
+            maximumFirstExtent = editorHeight - _
+                TIKO_SPLIT_DIVIDER_SIZE - TIKO_SPLIT_MIN_PANE_EXTENT
+            If editorHeight >= _
+               (TIKO_SPLIT_MIN_PANE_EXTENT * 2) + _
+               TIKO_SPLIT_DIVIDER_SIZE Then
+                savedDividerPosition = 0
+                If tiko_ActiveDocument >= 0 AndAlso _
+                   tiko_ActiveDocument < tiko_DocumentCount Then _
+                    savedDividerPosition = tiko_Documents( _
+                        tiko_ActiveDocument _
+                    ).split_position_y
+                If savedDividerPosition > 0 Then _
+                    firstEditorExtent = savedDividerPosition - editorTop
+                If firstEditorExtent < TIKO_SPLIT_MIN_PANE_EXTENT Then _
+                    firstEditorExtent = TIKO_SPLIT_MIN_PANE_EXTENT
+                If firstEditorExtent > maximumFirstExtent Then _
+                    firstEditorExtent = maximumFirstExtent
+            End If
             remainingEditorExtent = _
                 editorHeight - firstEditorExtent - TIKO_SPLIT_DIVIDER_SIZE
             tiko_EditorPrimary->h = firstEditorExtent
@@ -2710,6 +2764,8 @@ Private Sub tiko_CaptureActiveDocument()
 
     Dim As Integer oldDirty
     Dim As TextBoxData Ptr textData
+    Dim As TextBoxData Ptr primaryData
+    Dim As TextBoxData Ptr secondaryData
 
     If tiko_ActiveDocument < 0 OrElse _
        tiko_ActiveDocument >= tiko_DocumentCount OrElse _
@@ -2720,6 +2776,60 @@ Private Sub tiko_CaptureActiveDocument()
     tiko_Documents(tiko_ActiveDocument).cursor_virtual_space = _
         textData->cursor_virtual_space
     tiko_Documents(tiko_ActiveDocument).vertical_scroll = textData->v_scroll
+
+    If gui_GetFocus() = tiko_EditorPrimary Then _
+        tiko_LastEditorFocus = tiko_EditorPrimary
+    If tiko_EditorSplitMode <> TIKO_SPLIT_NONE AndAlso _
+       gui_GetFocus() = tiko_EditorSecondary Then _
+        tiko_LastEditorFocus = tiko_EditorSecondary
+
+    If tiko_EditorSplitMode <> TIKO_SPLIT_NONE AndAlso _
+       tiko_EditorPrimary <> 0 AndAlso tiko_EditorSecondary <> 0 AndAlso _
+       tiko_EditorPrimary->data <> 0 AndAlso _
+       tiko_EditorSecondary->data <> 0 Then
+        primaryData = Cast(TextBoxData Ptr, tiko_EditorPrimary->data)
+        secondaryData = Cast(TextBoxData Ptr, tiko_EditorSecondary->data)
+        With tiko_Documents(tiko_ActiveDocument)
+            .primary_cursor_pos = primaryData->cursor_pos
+            .primary_cursor_virtual_space = _
+                primaryData->cursor_virtual_space
+            .primary_vertical_scroll = primaryData->v_scroll
+            .secondary_cursor_pos = secondaryData->cursor_pos
+            .secondary_cursor_virtual_space = _
+                secondaryData->cursor_virtual_space
+            .secondary_vertical_scroll = secondaryData->v_scroll
+            .split_mode = tiko_EditorSplitMode
+            .split_focus = IIf( _
+                tiko_LastEditorFocus = tiko_EditorSecondary, 1, 0 _
+            )
+            If tiko_EditorSplitMode = TIKO_SPLIT_LEFT_RIGHT AndAlso _
+               tiko_SplitDividerX >= 0 Then
+                .split_position_x = tiko_SplitDividerX
+                If .split_position_x > TIKO_MAX_WINDOW_COORDINATE Then _
+                    .split_position_x = TIKO_MAX_WINDOW_COORDINATE
+            End If
+            If tiko_EditorSplitMode = TIKO_SPLIT_TOP_BOTTOM AndAlso _
+               tiko_SplitDividerY >= 0 Then
+                .split_position_y = tiko_SplitDividerY
+                If .split_position_y > TIKO_MAX_WINDOW_COORDINATE Then _
+                    .split_position_y = TIKO_MAX_WINDOW_COORDINATE
+            End If
+        End With
+    Else
+        With tiko_Documents(tiko_ActiveDocument)
+            .primary_cursor_pos = textData->cursor_pos
+            .primary_cursor_virtual_space = _
+                textData->cursor_virtual_space
+            .primary_vertical_scroll = textData->v_scroll
+            .secondary_cursor_pos = 0
+            .secondary_cursor_virtual_space = 0
+            .secondary_vertical_scroll = 0
+            .split_mode = TIKO_SPLIT_NONE
+            .split_position_x = 0
+            .split_position_y = 0
+            .split_focus = 0
+        End With
+    End If
 
     If textData->change_serial <> tiko_LastCapturedChange Then
         oldDirty = tiko_Documents(tiko_ActiveDocument).dirty
@@ -2743,6 +2853,27 @@ Private Sub tiko_CaptureActiveDocument()
             tiko_UpdateWindowTitle
         End If
     End If
+
+End Sub
+
+
+Sub tiko_ResetDocumentSplitState(ByVal documentIndex As Integer)
+
+    If documentIndex < 0 OrElse documentIndex >= TIKO_MAX_DOCUMENTS Then _
+        Exit Sub
+
+    With tiko_Documents(documentIndex)
+        .primary_cursor_pos = .cursor_pos
+        .primary_cursor_virtual_space = .cursor_virtual_space
+        .primary_vertical_scroll = .vertical_scroll
+        .secondary_cursor_pos = 0
+        .secondary_cursor_virtual_space = 0
+        .secondary_vertical_scroll = 0
+        .split_mode = TIKO_SPLIT_NONE
+        .split_position_x = 0
+        .split_position_y = 0
+        .split_focus = 0
+    End With
 
 End Sub
 
@@ -2962,9 +3093,42 @@ Sub tiko_SyncSplitEditors()
 End Sub
 
 
+Private Sub tiko_SetEditorViewState( _
+    ByVal editor As Widget Ptr, ByVal cursorPosition As Integer, _
+    ByVal cursorVirtualSpace As Integer, ByVal verticalScroll As Integer _
+)
+
+    Dim As TextBoxData Ptr textData
+
+    If editor = 0 OrElse editor->data = 0 Then Exit Sub
+    textData = Cast(TextBoxData Ptr, editor->data)
+    If cursorPosition < 0 OrElse cursorPosition > Len(textData->text) Then _
+        cursorPosition = Len(textData->text)
+    If cursorVirtualSpace < 0 Then cursorVirtualSpace = 0
+    If cursorVirtualSpace > TEXTBOX_MAX_VIRTUAL_SPACE Then _
+        cursorVirtualSpace = TEXTBOX_MAX_VIRTUAL_SPACE
+    If textData->virtual_space_enabled = 0 Then cursorVirtualSpace = 0
+
+    textData->cursor_pos = cursorPosition
+    textData->cursor_virtual_space = cursorVirtualSpace
+    textData->sel_start = cursorPosition
+    textData->sel_end = cursorPosition
+    textData->selection_anchor = cursorPosition
+    textData->sel_start_virtual_space = cursorVirtualSpace
+    textData->sel_end_virtual_space = cursorVirtualSpace
+    textData->selection_anchor_virtual_space = cursorVirtualSpace
+    textData->observed_cursor_pos = cursorPosition
+    textData->observed_cursor_virtual_space = cursorVirtualSpace
+    textData->v_scroll = IIf(verticalScroll < 0, 0, verticalScroll)
+    textData->viewport_dirty = -1
+
+End Sub
+
+
 Private Sub tiko_DisplayDocument(ByVal documentIndex As Integer)
 
     Dim As TextBoxData Ptr textData
+    Dim As TextBoxData Ptr secondaryData = 0
 
     If documentIndex < 0 OrElse documentIndex >= tiko_DocumentCount Then Exit Sub
 
@@ -2974,37 +3138,61 @@ Private Sub tiko_DisplayDocument(ByVal documentIndex As Integer)
     tiko_CallTipInvalidate
     tiko_ActiveDocument = documentIndex
     tiko_EnsureActiveTabVisible
+    tiko_EditorSplitMode = tiko_Documents(documentIndex).split_mode
+    If tiko_EditorSplitMode <> TIKO_SPLIT_LEFT_RIGHT AndAlso _
+       tiko_EditorSplitMode <> TIKO_SPLIT_TOP_BOTTOM Then _
+        tiko_EditorSplitMode = TIKO_SPLIT_NONE
     tiko_Editor = tiko_EditorPrimary
     tiko_LastEditorFocus = tiko_EditorPrimary
     textbox_SetText(tiko_Editor, tiko_Documents(documentIndex).text, -1)
     textData = Cast(TextBoxData Ptr, tiko_Editor->data)
     tiko_LastCapturedChange = textData->change_serial
-    textData->cursor_pos = tiko_Documents(documentIndex).cursor_pos
-    If textData->cursor_pos < 0 OrElse _
-       textData->cursor_pos > Len(textData->text) Then _
-        textData->cursor_pos = Len(textData->text)
-    textData->cursor_virtual_space = _
-        tiko_Documents(documentIndex).cursor_virtual_space
-    If textData->cursor_virtual_space < 0 Then _
-        textData->cursor_virtual_space = 0
-    If textData->cursor_virtual_space > TEXTBOX_MAX_VIRTUAL_SPACE Then _
-        textData->cursor_virtual_space = TEXTBOX_MAX_VIRTUAL_SPACE
-    If textData->virtual_space_enabled = 0 Then _
-        textData->cursor_virtual_space = 0
-    textData->sel_start = textData->cursor_pos
-    textData->sel_end = textData->cursor_pos
-    textData->selection_anchor = textData->cursor_pos
-    textData->sel_start_virtual_space = textData->cursor_virtual_space
-    textData->sel_end_virtual_space = textData->cursor_virtual_space
-    textData->selection_anchor_virtual_space = _
-        textData->cursor_virtual_space
-    textData->observed_cursor_pos = textData->cursor_pos
-    textData->observed_cursor_virtual_space = _
-        textData->cursor_virtual_space
-    textData->v_scroll = tiko_Documents(documentIndex).vertical_scroll
-    textData->viewport_dirty = -1
-    If tiko_EditorSplitMode <> TIKO_SPLIT_NONE Then _
+    tiko_SetEditorViewState( _
+        tiko_EditorPrimary, _
+        tiko_Documents(documentIndex).primary_cursor_pos, _
+        tiko_Documents(documentIndex).primary_cursor_virtual_space, _
+        tiko_Documents(documentIndex).primary_vertical_scroll _
+    )
+
+    If tiko_EditorSplitMode <> TIKO_SPLIT_NONE AndAlso _
+       tiko_EditorSecondary <> 0 AndAlso tiko_EditorSecondary->data <> 0 Then
         tiko_CopyEditorState(tiko_EditorPrimary, tiko_EditorSecondary, -1)
+        secondaryData = Cast(TextBoxData Ptr, tiko_EditorSecondary->data)
+        tiko_SetEditorViewState( _
+            tiko_EditorSecondary, _
+            tiko_Documents(documentIndex).secondary_cursor_pos, _
+            tiko_Documents(documentIndex).secondary_cursor_virtual_space, _
+            tiko_Documents(documentIndex).secondary_vertical_scroll _
+        )
+        tiko_SplitPrimarySerial = textData->change_serial
+        tiko_SplitSecondarySerial = secondaryData->change_serial
+        If tiko_Documents(documentIndex).split_focus <> 0 Then
+            tiko_Editor = tiko_EditorSecondary
+            tiko_LastEditorFocus = tiko_EditorSecondary
+        End If
+    Else
+        tiko_EditorSplitMode = TIKO_SPLIT_NONE
+        tiko_Editor = tiko_EditorPrimary
+        tiko_LastEditorFocus = tiko_EditorPrimary
+    End If
+
+    If tiko_Editor = tiko_EditorSecondary AndAlso secondaryData <> 0 Then
+        tiko_Documents(documentIndex).cursor_pos = _
+            secondaryData->cursor_pos
+        tiko_Documents(documentIndex).cursor_virtual_space = _
+            secondaryData->cursor_virtual_space
+        tiko_Documents(documentIndex).vertical_scroll = secondaryData->v_scroll
+    Else
+        tiko_Documents(documentIndex).cursor_pos = textData->cursor_pos
+        tiko_Documents(documentIndex).cursor_virtual_space = _
+            textData->cursor_virtual_space
+        tiko_Documents(documentIndex).vertical_scroll = textData->v_scroll
+    End If
+
+    tiko_ResizeWidgets
+    If tiko_Editor <> 0 AndAlso tiko_Editor->data <> 0 Then _
+        tiko_LastCapturedChange = _
+            Cast(TextBoxData Ptr, tiko_Editor->data)->change_serial
     gui_SetFocus(tiko_Editor)
 
     tiko_RefreshDocumentList
@@ -3044,6 +3232,7 @@ Private Sub tiko_CreateDocument()
     tiko_Documents(tiko_ActiveDocument).cursor_pos = 0
     tiko_Documents(tiko_ActiveDocument).cursor_virtual_space = 0
     tiko_Documents(tiko_ActiveDocument).vertical_scroll = 0
+    tiko_ResetDocumentSplitState(tiko_ActiveDocument)
     tiko_Documents(tiko_ActiveDocument).dirty = 0
     tiko_Documents(tiko_ActiveDocument).file_encoding = _
         TIKO_FILE_ENCODING_UTF8
@@ -3144,6 +3333,7 @@ Private Sub tiko_RemoveDocument(ByVal documentIndex As Integer)
     tiko_Documents(tiko_DocumentCount).cursor_pos = 0
     tiko_Documents(tiko_DocumentCount).cursor_virtual_space = 0
     tiko_Documents(tiko_DocumentCount).vertical_scroll = 0
+    tiko_ResetDocumentSplitState(tiko_DocumentCount)
     tiko_Documents(tiko_DocumentCount).dirty = 0
     tiko_Documents(tiko_DocumentCount).file_encoding = _
         TIKO_FILE_ENCODING_UTF8
@@ -3220,6 +3410,7 @@ Sub tiko_ClearDocumentRecords()
             .fold_header_count = 0
             .foldpoints = ""
         End With
+        tiko_ResetDocumentSplitState(documentIndex)
     Next documentIndex
 
     For functionIndex As Integer = 0 To functionLimit - 1
@@ -3633,6 +3824,7 @@ Private Sub tiko_RemoveProjectDocumentNow(ByVal documentIndex As Integer)
         .breakpoints = ""
         .foldpoints = ""
     End With
+    tiko_ResetDocumentSplitState(tiko_DocumentCount)
 
     tiko_ActiveDocument = newActiveDocument
     If tiko_LastPositionDocument = documentIndex Then
@@ -4001,6 +4193,7 @@ Private Sub tiko_OpenDocument(ByVal filename As String)
         tiko_Documents(0).cursor_pos = 0
         tiko_Documents(0).cursor_virtual_space = 0
         tiko_Documents(0).vertical_scroll = 0
+        tiko_ResetDocumentSplitState(0)
         tiko_Documents(0).dirty = 0
         tiko_Documents(0).file_encoding = fileEncoding
         tiko_Documents(0).saved_file_encoding = fileEncoding
@@ -4037,6 +4230,7 @@ Private Sub tiko_OpenDocument(ByVal filename As String)
     tiko_Documents(tiko_ActiveDocument).cursor_pos = 0
     tiko_Documents(tiko_ActiveDocument).cursor_virtual_space = 0
     tiko_Documents(tiko_ActiveDocument).vertical_scroll = 0
+    tiko_ResetDocumentSplitState(tiko_ActiveDocument)
     tiko_Documents(tiko_ActiveDocument).dirty = 0
     tiko_Documents(tiko_ActiveDocument).file_encoding = fileEncoding
     tiko_Documents(tiko_ActiveDocument).saved_file_encoding = fileEncoding

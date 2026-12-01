@@ -580,6 +580,7 @@ Private Function tiko_ExplorerCategoriesDialogCreate() As Widget Ptr
         childWidget, dialogData->windowWidget _
     ) = 0 Then Goto create_failed
 
+    gui_SetCancelAction(gui_FindWidget("tiko_explorer_categories_cancel"), -1)
     gui_SetModalRoot(root)
     gui_BringToFront(root)
     Return root

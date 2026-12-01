@@ -72,6 +72,10 @@ Private Sub tiko_ShowAbout()
     If windowWidget = 0 Then Goto create_failed
     windowWidget->render = @subwindow_Render
     subwindow_SetCloseHandler(windowWidget, @tiko_AboutClose)
+    ' About has a close box rather than a footer button. Give Escape the same
+    ' action explicitly, so keyboard dismissal also releases the modal root.
+    windowWidget->activate = @tiko_AboutClose
+    gui_SetCancelAction(windowWidget, -1)
     gui_AddGeneratedWidget(windowWidget)
     gui_SetParent(windowWidget, root)
 

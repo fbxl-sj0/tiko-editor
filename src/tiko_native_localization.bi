@@ -112,6 +112,7 @@ End Function
 
 Function tiko_LanguageFilenameIsValid(ByRef filename As Const String) As Integer
     If Len(filename) < 6 OrElse Len(filename) > TIKO_LOCALE_FILENAME_MAX_BYTES Then Return 0
+    If Trim(filename) <> filename Then Return 0
     If Left(filename, 1) = "." OrElse Right(LCase(filename), 5) <> ".lang" Then Return 0
     For bytePosition As Integer = 0 To Len(filename) - 1
         Dim As Integer characterCode = filename[bytePosition]
@@ -120,6 +121,23 @@ Function tiko_LanguageFilenameIsValid(ByRef filename As Const String) As Integer
            characterCode = 34 OrElse characterCode = 42 OrElse characterCode = 63 OrElse _
            characterCode = 60 OrElse characterCode = 62 OrElse characterCode = 124 Then Return 0
     Next bytePosition
+    ' Windows reserves device names even when an extension is present. Keep
+    ' catalog names usable when settings move between platforms.
+    Dim As String baseName = UCase(RTrim(Left(filename, InStr(filename, ".") - 1)))
+    Select Case baseName
+    Case "CON", "PRN", "AUX", "NUL": Return 0
+    End Select
+    If Len(baseName) = 4 AndAlso _
+       (Left(baseName, 3) = "COM" OrElse Left(baseName, 3) = "LPT") Then
+        If Right(baseName, 1) >= "1" AndAlso Right(baseName, 1) <= "9" Then _
+            Return 0
+    End If
+    Dim As Integer utf8Position
+    Dim As ULong codePoint
+    While utf8Position < Len(filename)
+        If tiko_EncodingDecodeUtf8At(filename, utf8Position, codePoint) = 0 Then _
+            Return 0
+    Wend
     Return -1
 End Function
 
@@ -916,6 +934,10 @@ Sub tiko_LocalizationInit()
     backend_LoadFontPack( _
         BACKEND_FONT_CASCADIA_MONO, _
         tiko_LocaleJoinPath(fontDirectory, "cascadia_mono.ogf") _
+    )
+    backend_LoadFontPack( _
+        BACKEND_FONT_CASCADIA_MONO_9, _
+        tiko_LocaleJoinPath(fontDirectory, "cascadia_mono_9.ogf") _
     )
     backend_LoadFontPack( _
         BACKEND_FONT_UNICODE_FALLBACK, _

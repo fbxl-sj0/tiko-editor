@@ -31,7 +31,7 @@ Const TIKO_USER_TOOL_TOTAL_FIELD_LIMIT As Integer = 1200
 
 Type TikoUserToolsDialogData
     As Widget Ptr windowWidget, listWidget
-    As Widget Ptr descriptionBox, commandBox, parametersBox, keyBox
+    As Widget Ptr descriptionBox, commandBox, parametersBox, keyList
     As Widget Ptr workingFolderBox
     As Widget Ptr controlCheck, altCheck, shiftCheck
     As Widget Ptr displayMenuCheck, promptCheck, minimizedCheck, waitCheck, actionButton
@@ -73,10 +73,10 @@ End Sub
 
 Private Function tiko_ToolActionLabel(ByVal actionCode As Integer) As String
     Select Case actionCode
-    Case TIKO_USER_TOOL_PRECOMPILE: Return "Before Compile"
-    Case TIKO_USER_TOOL_POSTCOMPILE: Return "After Compile"
-    Case TIKO_USER_TOOL_STARTUP: Return "Editor Startup"
-    Case Else: Return "Selected by User"
+    Case TIKO_USER_TOOL_PRECOMPILE: Return "Invoke during pre-compile"
+    Case TIKO_USER_TOOL_POSTCOMPILE: Return "Invoke during post-compile"
+    Case TIKO_USER_TOOL_STARTUP: Return "Invoke immediately after editor starts"
+    Case Else: Return "Invoke only when selected by user"
     End Select
 End Function
 
@@ -176,7 +176,7 @@ Private Sub tiko_ToolDialogLoadSelection( _
         textbox_SetText(dialogData->descriptionBox, "", -1)
         textbox_SetText(dialogData->commandBox, "", -1)
         textbox_SetText(dialogData->parametersBox, "", -1)
-        textbox_SetText(dialogData->keyBox, "", -1)
+        Cast(ListBoxData Ptr, dialogData->keyList->data)->selected_index = 0
         textbox_SetText(dialogData->workingFolderBox, "", -1)
         Cast(CheckBoxData Ptr, dialogData->controlCheck->data)->checked = 0
         Cast(CheckBoxData Ptr, dialogData->altCheck->data)->checked = 0
@@ -192,7 +192,14 @@ Private Sub tiko_ToolDialogLoadSelection( _
         textbox_SetText(dialogData->descriptionBox, .description, -1)
         textbox_SetText(dialogData->commandBox, .command, -1)
         textbox_SetText(dialogData->parametersBox, .parameters, -1)
-        textbox_SetText(dialogData->keyBox, .key, -1)
+        Dim As ListBoxData Ptr keyData = dialogData->keyList->data
+        keyData->selected_index = 0
+        For keyIndex As Integer = 0 To keyData->item_count - 1
+            If keyData->items(keyIndex) = UCase(Trim(.key)) Then
+                keyData->selected_index = keyIndex
+                Exit For
+            End If
+        Next keyIndex
         textbox_SetText(dialogData->workingFolderBox, .working_folder, -1)
         Cast(CheckBoxData Ptr, dialogData->controlCheck->data)->checked = .key_control
         Cast(CheckBoxData Ptr, dialogData->altCheck->data)->checked = .key_alt
@@ -214,13 +221,13 @@ Private Sub tiko_ToolDialogStoreSelection( _
     toolIndex = dialogData->loadedIndex
     If toolIndex < 0 OrElse toolIndex >= tiko_UserToolCount Then Exit Sub
     If dialogData->descriptionBox = 0 OrElse dialogData->commandBox = 0 OrElse _
-       dialogData->parametersBox = 0 OrElse dialogData->keyBox = 0 OrElse _
+       dialogData->parametersBox = 0 OrElse dialogData->keyList = 0 OrElse _
        dialogData->workingFolderBox = 0 Then Exit Sub
     With tiko_UserTools(toolIndex)
         .description = Cast(TextBoxData Ptr, dialogData->descriptionBox->data)->text
         .command = Cast(TextBoxData Ptr, dialogData->commandBox->data)->text
         .parameters = Cast(TextBoxData Ptr, dialogData->parametersBox->data)->text
-        .key = Cast(TextBoxData Ptr, dialogData->keyBox->data)->text
+        .key = listbox_GetSelectedItem(dialogData->keyList)
         .working_folder = Cast(TextBoxData Ptr, dialogData->workingFolderBox->data)->text
         .key_control = IIf(Cast(CheckBoxData Ptr, dialogData->controlCheck->data)->checked, -1, 0)
         .key_alt = IIf(Cast(CheckBoxData Ptr, dialogData->altCheck->data)->checked, -1, 0)
@@ -348,7 +355,7 @@ Private Function tiko_ToolDialogCreate() As Widget Ptr
 
     Dim As Integer screenHeight
     Dim As Integer screenWidth
-    Dim As Integer dialogHeight = 450
+    Dim As Integer dialogHeight = 462
     Dim As Integer dialogWidth = 680
     Dim As Widget Ptr childWidget
     Dim As Widget Ptr root = New Widget
@@ -485,22 +492,29 @@ Private Function tiko_ToolDialogCreate() As Widget Ptr
     If tiko_ToolDialogAddChild( _
         dialogData->shiftCheck, dialogData->windowWidget _
     ) = 0 Then Goto create_failed
-    dialogData->keyBox = textbox_Create( _
-        "tiko_user_tools_key", "", 507, 226, 98, 24, 0, 0, _
-        TEXTBOX_SCROLLBAR_NONE _
+    dialogData->keyList = listbox_Create( _
+        "tiko_user_tools_key", 507, 226, 104, 24 _
     )
-    If tiko_ToolDialogAddChild(dialogData->keyBox, dialogData->windowWidget) = 0 Then _
+    If tiko_ToolDialogAddChild(dialogData->keyList, dialogData->windowWidget) = 0 Then _
         Goto create_failed
-    textbox_SetMaxTextBytes(dialogData->keyBox, 12)
-    If tiko_ToolDialogAddLabel( _
-        "tiko_user_tools_key_hint", "F1-F12", 609, 232, _
-        dialogData->windowWidget _
-    ) = 0 Then Goto create_failed
+    listbox_SetDropdownStyle(dialogData->keyList)
+    ' These are the keys accepted by the portable tool accelerator matcher.
+    ' The empty first choice removes a tool's accelerator.
+    listbox_AddItem(dialogData->keyList, "")
+    For keyCode As Integer = Asc("0") To Asc("9")
+        listbox_AddItem(dialogData->keyList, Chr(keyCode))
+    Next keyCode
+    For keyCode As Integer = Asc("A") To Asc("Z")
+        listbox_AddItem(dialogData->keyList, Chr(keyCode))
+    Next keyCode
+    For functionKey As Integer = 1 To 12
+        listbox_AddItem(dialogData->keyList, "F" & LTrim(Str(functionKey)))
+    Next functionKey
 
     If tiko_ToolDialogAddLabel("tiko_user_tools_action_label", "Action:", _
-        242, 270, dialogData->windowWidget) = 0 Then Goto create_failed
+        242, 260, dialogData->windowWidget) = 0 Then Goto create_failed
     dialogData->actionButton = listbox_Create("tiko_user_tools_action", _
-        335, 264, dialogWidth - 353, 24)
+        335, 254, dialogWidth - 353, 24)
     If dialogData->actionButton = 0 Then Goto create_failed
     listbox_SetDropdownStyle(dialogData->actionButton)
     For actionCode As Integer = TIKO_USER_TOOL_SELECTED To TIKO_USER_TOOL_STARTUP
@@ -511,20 +525,20 @@ Private Function tiko_ToolDialogCreate() As Widget Ptr
     ) = 0 Then Goto create_failed
     dialogData->displayMenuCheck = checkbox_Create( _
         "tiko_user_tools_display_menu", _
-        tiko_TranslateUI("Display this item in the editor menu"), 250, 376, -1 _
+        tiko_TranslateUI("Display this item in the editor menu"), 250, 356, -1 _
     )
     If tiko_ToolDialogAddChild( _
         dialogData->displayMenuCheck, dialogData->windowWidget _
     ) = 0 Then Goto create_failed
     dialogData->promptCheck = checkbox_Create( _
         "tiko_user_tools_prompt", tiko_TranslateUI("Prompt for confirmation when Tool is invoked"), _
-        250, 310, 0 _
+        250, 290, 0 _
     )
     If tiko_ToolDialogAddChild( _
         dialogData->promptCheck, dialogData->windowWidget _
     ) = 0 Then Goto create_failed
     dialogData->minimizedCheck = checkbox_Create("tiko_user_tools_minimized", _
-        tiko_TranslateUI("Run minimized"), 250, 332, 0)
+        tiko_TranslateUI("Run minimized"), 250, 312, 0)
     If tiko_ToolDialogAddChild(dialogData->minimizedCheck, dialogData->windowWidget) = 0 Then Goto create_failed
 #If Not Defined(__FB_WIN32__)
     ' The portable shell has no window-state contract on these targets.
@@ -532,7 +546,7 @@ Private Function tiko_ToolDialogCreate() As Widget Ptr
 #EndIf
     dialogData->waitCheck = checkbox_Create( _
         "tiko_user_tools_wait", _
-        tiko_TranslateUI("Wait for Tool to complete before continuing"), 250, 354, -1 _
+        tiko_TranslateUI("Wait for Tool to complete before continuing"), 250, 334, -1 _
     )
     If tiko_ToolDialogAddChild( _
         dialogData->waitCheck, dialogData->windowWidget _
@@ -588,6 +602,7 @@ Private Function tiko_ToolDialogCreate() As Widget Ptr
     button_SetArrow(gui_FindWidget("tiko_user_tools_down"), 1)
     tiko_ToolDialogRefreshList(dialogData, 0)
     tiko_ToolDialogLoadSelection(dialogData, 0)
+    gui_SetCancelAction(gui_FindWidget("tiko_user_tools_cancel"), -1)
     gui_SetModalRoot(root)
     gui_BringToFront(root)
     Return root

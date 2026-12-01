@@ -119,8 +119,14 @@ Private Function tiko_DialogBrowseFile( _
     filedialog_SetDialogStyle(fileDialog)
     Dim As Integer screenWidth, screenHeight
     backend_GetSize screenWidth, screenHeight
-    fileDialog->x = (screenWidth - fileDialog->w) \ 2 - owner->ax
-    fileDialog->y = (screenHeight - fileDialog->h) \ 2 - owner->ay
+    ' The browser root owns its window but has no drawable dimensions itself.
+    Dim As Widget Ptr browserWindow = filedialog_GetWindow(fileDialog)
+    If browserWindow = 0 Then
+        gui_RemoveWidget(fileDialog->name)
+        Return 0
+    End If
+    fileDialog->x = (screenWidth - browserWindow->w) \ 2 - owner->ax
+    fileDialog->y = (screenHeight - browserWindow->h) \ 2 - owner->ay
     gui_AddWidget(fileDialog)
     gui_SetParent(fileDialog, owner)
     gui_BringToFront(fileDialog)

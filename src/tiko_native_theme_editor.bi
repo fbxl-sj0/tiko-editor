@@ -171,6 +171,7 @@ Private Function tiko_ThemeEditorCreate() As Widget Ptr
     gui_AddGeneratedWidget(childWidget)
     gui_SetParent(childWidget, dialogData->windowWidget)
 
+    gui_SetCancelAction(gui_FindWidget("tiko_theme_editor_cancel"), -1)
     gui_SetModalRoot(root)
     gui_BringToFront(root)
     Return root

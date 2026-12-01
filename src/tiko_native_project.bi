@@ -13,7 +13,8 @@
 
         - read and write the UTF-16 project format used by Tiko
         - resolve project-relative source paths on the current platform
-        - restore project file types, open tabs, caret positions, and bookmarks
+        - restore project file types, open tabs, split view positions, and
+          bookmarks
         - keep project membership separate from which source tabs are visible
 
     This file intentionally does NOT contain:
@@ -36,6 +37,13 @@ Type TikoProjectEntry
     As Integer first_line
     As Integer position
     As Integer cursor_virtual_space
+    As Integer first_line1
+    As Integer position1
+    As Integer cursor_virtual_space1
+    As Integer split_mode
+    As Integer split_position_x
+    As Integer split_position_y
+    As Integer focus_edit
 End Type
 
 
@@ -734,8 +742,39 @@ Private Sub tiko_ClearProjectEntry(ByRef entry As TikoProjectEntry)
     entry.first_line = 0
     entry.position = 0
     entry.cursor_virtual_space = 0
+    entry.first_line1 = 0
+    entry.position1 = 0
+    entry.cursor_virtual_space1 = 0
+    entry.split_mode = TIKO_SPLIT_NONE
+    entry.split_position_x = 0
+    entry.split_position_y = 0
+    entry.focus_edit = 0
 
 End Sub
+
+
+Private Function tiko_ProjectBoundedNumber( _
+    ByVal valueText As String, ByVal maximumValue As Integer _
+) As Integer
+
+    Dim As Integer digitValue
+    Dim As Integer parsedValue
+
+    valueText = Trim(valueText)
+    If valueText = "" OrElse maximumValue < 0 OrElse _
+       Len(valueText) > 10 Then Return 0
+
+    For characterIndex As Integer = 1 To Len(valueText)
+        digitValue = Asc(Mid(valueText, characterIndex, 1)) - Asc("0")
+        If digitValue < 0 OrElse digitValue > 9 Then Return 0
+        If digitValue > maximumValue OrElse _
+           parsedValue > (maximumValue - digitValue) \ 10 Then Return 0
+        parsedValue = parsedValue * 10 + digitValue
+    Next characterIndex
+
+    Return parsedValue
+
+End Function
 
 
 Private Function tiko_ProjectVirtualSpaceNumber( _
@@ -781,6 +820,28 @@ Private Sub tiko_AddProjectDocument( _
 
     If documentIndex >= TIKO_MAX_DOCUMENTS Then Exit Sub
     If entry.filename = "" Then Exit Sub
+    tiko_ResetDocumentSplitState(documentIndex)
+    With tiko_Documents(documentIndex)
+        .split_mode = entry.split_mode
+        If .split_mode <> TIKO_SPLIT_LEFT_RIGHT AndAlso _
+           .split_mode <> TIKO_SPLIT_TOP_BOTTOM Then _
+            .split_mode = TIKO_SPLIT_NONE
+        .split_focus = IIf( _
+            .split_mode <> TIKO_SPLIT_NONE AndAlso entry.focus_edit <> 0, _
+            1, 0 _
+        )
+        .split_position_x = entry.split_position_x
+        .split_position_y = entry.split_position_y
+        .primary_cursor_pos = entry.position
+        .primary_cursor_virtual_space = entry.cursor_virtual_space
+        .primary_vertical_scroll = entry.first_line
+        .secondary_cursor_pos = entry.position1
+        .secondary_cursor_virtual_space = entry.cursor_virtual_space1
+        .secondary_vertical_scroll = entry.first_line1
+        .cursor_pos = .primary_cursor_pos
+        .cursor_virtual_space = .primary_cursor_virtual_space
+        .vertical_scroll = .primary_vertical_scroll
+    End With
     With tiko_Documents(documentIndex)
         .path = sourcePath
         .title = tiko_GetBaseName(entry.filename)
@@ -834,30 +895,48 @@ Private Sub tiko_AddProjectDocument( _
         tiko_Documents(documentIndex).saved_file_encoding = fileEncoding
         tiko_Documents(documentIndex).line_ending = fileLineEnding
         tiko_Documents(documentIndex).saved_line_ending = fileLineEnding
-        tiko_Documents(documentIndex).cursor_pos = entry.position
-        tiko_Documents(documentIndex).cursor_virtual_space = _
-            entry.cursor_virtual_space
-        tiko_Documents(documentIndex).vertical_scroll = entry.first_line
         Dim As Integer lineCount
         For charPosition As Integer = 0 To Len(fileText) - 1
             If fileText[charPosition] = 10 Then lineCount += 1
         Next charPosition
-        If tiko_Documents(documentIndex).cursor_pos < 0 Then _
-            tiko_Documents(documentIndex).cursor_pos = 0
-        If tiko_Documents(documentIndex).cursor_pos > Len(fileText) Then _
-            tiko_Documents(documentIndex).cursor_pos = Len(fileText)
-        If tiko_Documents(documentIndex).cursor_virtual_space < 0 Then _
-            tiko_Documents(documentIndex).cursor_virtual_space = 0
-        If tiko_Documents(documentIndex).cursor_virtual_space > _
-           TEXTBOX_MAX_VIRTUAL_SPACE Then _
-            tiko_Documents(documentIndex).cursor_virtual_space = _
-                TEXTBOX_MAX_VIRTUAL_SPACE
-        If tiko_ConfineCaretEnabled <> 0 Then _
-            tiko_Documents(documentIndex).cursor_virtual_space = 0
-        If tiko_Documents(documentIndex).vertical_scroll < 0 Then _
-            tiko_Documents(documentIndex).vertical_scroll = 0
-        If tiko_Documents(documentIndex).vertical_scroll > lineCount Then _
-            tiko_Documents(documentIndex).vertical_scroll = lineCount
+        With tiko_Documents(documentIndex)
+            If .primary_cursor_pos < 0 Then .primary_cursor_pos = 0
+            If .primary_cursor_pos > Len(fileText) Then _
+                .primary_cursor_pos = Len(fileText)
+            If .secondary_cursor_pos < 0 Then .secondary_cursor_pos = 0
+            If .secondary_cursor_pos > Len(fileText) Then _
+                .secondary_cursor_pos = Len(fileText)
+            If .primary_cursor_virtual_space < 0 Then _
+                .primary_cursor_virtual_space = 0
+            If .primary_cursor_virtual_space > _
+               TEXTBOX_MAX_VIRTUAL_SPACE Then _
+                .primary_cursor_virtual_space = TEXTBOX_MAX_VIRTUAL_SPACE
+            If .secondary_cursor_virtual_space < 0 Then _
+                .secondary_cursor_virtual_space = 0
+            If .secondary_cursor_virtual_space > _
+               TEXTBOX_MAX_VIRTUAL_SPACE Then _
+                .secondary_cursor_virtual_space = TEXTBOX_MAX_VIRTUAL_SPACE
+            If tiko_ConfineCaretEnabled <> 0 Then
+                .primary_cursor_virtual_space = 0
+                .secondary_cursor_virtual_space = 0
+            End If
+            If .primary_vertical_scroll < 0 Then .primary_vertical_scroll = 0
+            If .primary_vertical_scroll > lineCount Then _
+                .primary_vertical_scroll = lineCount
+            If .secondary_vertical_scroll < 0 Then _
+                .secondary_vertical_scroll = 0
+            If .secondary_vertical_scroll > lineCount Then _
+                .secondary_vertical_scroll = lineCount
+            If .split_focus <> 0 Then
+                .cursor_pos = .secondary_cursor_pos
+                .cursor_virtual_space = .secondary_cursor_virtual_space
+                .vertical_scroll = .secondary_vertical_scroll
+            Else
+                .cursor_pos = .primary_cursor_pos
+                .cursor_virtual_space = .primary_cursor_virtual_space
+                .vertical_scroll = .primary_vertical_scroll
+            End If
+        End With
         If tiko_Documents(documentIndex).file_type <= 0 AndAlso _
            tiko_Documents(documentIndex).file_type_id = "" Then _
             tiko_Documents(documentIndex).file_type = _
@@ -973,11 +1052,40 @@ Function tiko_LoadProjectFile(ByVal filename As String) As Integer
             hasCurrentFile = -1
         Case "FileType": currentEntry.file_type = valueText
         Case "TabIndex": currentEntry.tab_visible = IIf(Val(valueText) <> 0, -1, 0)
-        Case "FirstLine": currentEntry.first_line = Val(valueText)
-        Case "Position": currentEntry.position = Val(valueText)
+        Case "FirstLine"
+            currentEntry.first_line = _
+                tiko_ProjectBoundedNumber(valueText, TIKO_MAX_SOURCE_BYTES)
+        Case "Position"
+            currentEntry.position = _
+                tiko_ProjectBoundedNumber(valueText, TIKO_MAX_SOURCE_BYTES)
+        Case "FirstLine1"
+            currentEntry.first_line1 = _
+                tiko_ProjectBoundedNumber(valueText, TIKO_MAX_SOURCE_BYTES)
+        Case "Position1"
+            currentEntry.position1 = _
+                tiko_ProjectBoundedNumber(valueText, TIKO_MAX_SOURCE_BYTES)
         Case "VirtualSpace"
             currentEntry.cursor_virtual_space = _
                 tiko_ProjectVirtualSpaceNumber(valueText)
+        Case "VirtualSpace1"
+            currentEntry.cursor_virtual_space1 = _
+                tiko_ProjectVirtualSpaceNumber(valueText)
+        Case "SplitMode"
+            currentEntry.split_mode = tiko_ProjectBoundedNumber( _
+                valueText, TIKO_SPLIT_TOP_BOTTOM _
+            )
+        Case "SplitPositionX"
+            currentEntry.split_position_x = _
+                tiko_ProjectBoundedNumber( _
+                    valueText, TIKO_MAX_WINDOW_COORDINATE _
+                )
+        Case "SplitPositionY"
+            currentEntry.split_position_y = _
+                tiko_ProjectBoundedNumber( _
+                    valueText, TIKO_MAX_WINDOW_COORDINATE _
+                )
+        Case "FocusEdit"
+            currentEntry.focus_edit = tiko_ProjectBoundedNumber(valueText, 1)
         Case "Bookmarks": currentEntry.bookmarks = valueText
         Case "BreakPoints": currentEntry.breakpoints = valueText
         Case "FoldPoints": currentEntry.foldpoints = valueText
@@ -1176,20 +1284,35 @@ Function tiko_SaveProjectFile(ByVal filename As String) As Integer
         projectText &= "FoldPoints=" & _
             tiko_ProjectFoldpointsText(documentIndex) & sourceLineEnding
         projectText &= "FirstLine=" & _
-            LTrim(Str(tiko_Documents(documentIndex).vertical_scroll)) & _
+            LTrim(Str(tiko_Documents(documentIndex).primary_vertical_scroll)) & _
             sourceLineEnding
         projectText &= "Position=" & _
-            LTrim(Str(tiko_Documents(documentIndex).cursor_pos)) & _
+            LTrim(Str(tiko_Documents(documentIndex).primary_cursor_pos)) & _
             sourceLineEnding
         projectText &= "VirtualSpace=" & _
-            LTrim(Str(tiko_Documents(documentIndex).cursor_virtual_space)) & _
+            LTrim(Str(tiko_Documents(documentIndex).primary_cursor_virtual_space)) & _
             sourceLineEnding
-        projectText &= "FirstLine1=0" & sourceLineEnding
-        projectText &= "Position1=0" & sourceLineEnding
-        projectText &= "SplitMode=0" & sourceLineEnding
-        projectText &= "SplitPositionX=0" & sourceLineEnding
-        projectText &= "SplitPositionY=0" & sourceLineEnding
-        projectText &= "FocusEdit=0" & sourceLineEnding
+        projectText &= "FirstLine1=" & _
+            LTrim(Str(tiko_Documents(documentIndex).secondary_vertical_scroll)) & _
+            sourceLineEnding
+        projectText &= "Position1=" & _
+            LTrim(Str(tiko_Documents(documentIndex).secondary_cursor_pos)) & _
+            sourceLineEnding
+        projectText &= "VirtualSpace1=" & _
+            LTrim(Str(tiko_Documents(documentIndex).secondary_cursor_virtual_space)) & _
+            sourceLineEnding
+        projectText &= "SplitMode=" & _
+            LTrim(Str(tiko_Documents(documentIndex).split_mode)) & _
+            sourceLineEnding
+        projectText &= "SplitPositionX=" & _
+            LTrim(Str(tiko_Documents(documentIndex).split_position_x)) & _
+            sourceLineEnding
+        projectText &= "SplitPositionY=" & _
+            LTrim(Str(tiko_Documents(documentIndex).split_position_y)) & _
+            sourceLineEnding
+        projectText &= "FocusEdit=" & _
+            LTrim(Str(tiko_Documents(documentIndex).split_focus)) & _
+            sourceLineEnding
         projectText &= "FileEnd=[-]" & sourceLineEnding
         If Len(projectText) > TIKO_MAX_PROJECT_BYTES Then
             tiko_SetStatus("Project is larger than the 4 MiB project limit")

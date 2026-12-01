@@ -67,10 +67,13 @@ Const BACKEND_FONT_TERMINAL As Integer = 8
 ' Consumer-loaded faces keep distinct IDs after the built-in toolkit fonts.
 Const BACKEND_FONT_LIBERATION_SANS As Integer = 9
 Const BACKEND_FONT_LIBERATION_SANS_BOLD As Integer = 10
+' Tiko's compact keyword editors use a separately rasterized 9-point face.
+Const BACKEND_FONT_CASCADIA_MONO_9 As Integer = 43
 ' Consumers may load additional document faces without replacing a toolkit
 ' font that widgets are already using. Empty slots retain normal fallback.
 Const BACKEND_FONT_EXTERNAL_FIRST As Integer = 11
-Const BACKEND_FONT_LAST As Integer = 42
+Const BACKEND_FONT_EXTERNAL_LAST As Integer = 42
+Const BACKEND_FONT_LAST As Integer = BACKEND_FONT_CASCADIA_MONO_9
 
 ' OpenSesh's redistributable font names use the same embedded slots.
 Const BACKEND_FONT_UI_10_REGULAR As Integer = BACKEND_FONT_ARIAL_10_REGULAR

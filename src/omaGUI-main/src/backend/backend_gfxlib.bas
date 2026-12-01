@@ -1623,11 +1623,11 @@ Function backend_IsFontAvailable(ByVal font_id As Integer) As Integer
         Return IIf(backend_CustomFontGlyphs <> 0, -1, 0)
     Case BACKEND_FONT_CASCADIA_MONO, BACKEND_FONT_UNICODE_FALLBACK, _
          BACKEND_FONT_TERMINAL, BACKEND_FONT_LIBERATION_SANS, _
-         BACKEND_FONT_LIBERATION_SANS_BOLD
+         BACKEND_FONT_LIBERATION_SANS_BOLD, BACKEND_FONT_CASCADIA_MONO_9
         Return IIf( _
             backend_FontPacks(font_id).glyph_count > 0, -1, 0 _
         )
-    Case BACKEND_FONT_EXTERNAL_FIRST To BACKEND_FONT_LAST
+    Case BACKEND_FONT_EXTERNAL_FIRST To BACKEND_FONT_EXTERNAL_LAST
         Return IIf(backend_FontPacks(font_id).glyph_count > 0, -1, 0)
     End Select
 
@@ -1642,6 +1642,8 @@ Function backend_GetFontPointSize(ByVal font_id As Integer) As Integer
         Return 12
     Case BACKEND_FONT_CASCADIA_MONO
         Return 11
+    Case BACKEND_FONT_CASCADIA_MONO_9
+        Return 9
     Case Else
         Return 10
     End Select

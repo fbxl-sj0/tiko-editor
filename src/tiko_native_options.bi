@@ -703,8 +703,22 @@ Private Function tiko_EnvironmentOptionsCreate( _
             tiko_KeywordLists(listIndex), 8, 40, pageWidth - 16, pageHeight - 42, _
             TIKO_KEYWORD_LIST_MAX_BYTES, -1, -1)
         If dialogData->keywordEditors(listIndex) = 0 Then Goto create_failed
-        textbox_SetFont(dialogData->keywordEditors(listIndex), BACKEND_FONT_CASCADIA_MONO)
-        textbox_SetZoomPercent(dialogData->keywordEditors(listIndex), 75)
+        ' The original keyword pages use 9-point fixed-pitch text. Use a pack
+        ' rasterized at that size, with a scaled text fallback if it is missing.
+        If backend_IsFontAvailable(BACKEND_FONT_CASCADIA_MONO_9) <> 0 Then
+            textbox_SetFont( _
+                dialogData->keywordEditors(listIndex), _
+                BACKEND_FONT_CASCADIA_MONO_9 _
+            )
+        Else
+            textbox_SetFont( _
+                dialogData->keywordEditors(listIndex), _
+                BACKEND_FONT_CASCADIA_MONO _
+            )
+            textbox_SetFontScalePercent( _
+                dialogData->keywordEditors(listIndex), 82 _
+            )
+        End If
     Next listIndex
 
     childWidget = button_Create("tiko_environment_options_save", tiko_TranslateUI("OK"), _
@@ -719,6 +733,7 @@ Private Function tiko_EnvironmentOptionsCreate( _
     gui_AddGeneratedWidget(childWidget)
     gui_SetParent(childWidget, dialogData->windowWidget)
     gui_SetFocus(dialogData->categoryList)
+    gui_SetCancelAction(gui_FindWidget("tiko_environment_options_cancel"), -1)
     gui_SetModalRoot(root)
     gui_BringToFront(root)
     Return root

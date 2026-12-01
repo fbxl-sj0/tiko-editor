@@ -11,8 +11,8 @@
 
     Responsibilities:
 
-        - preserve open file order, active tab, caret positions, bookmarks,
-          and session metadata
+        - preserve open file order, active tab, both split-view positions,
+          bookmarks, breakpoints, folds, and session metadata
         - route session files through the native FreeBASIC file dialog
         - keep session lifecycle separate from project file membership
 
@@ -20,7 +20,7 @@
 
         - the project file parser or source document reader
         - native widget rendering or platform file dialog implementation
-        - debugger state that the native editor does not yet expose
+        - a live GDB process or its transient stack and local-variable state
 '/ 
 
 #pragma once
@@ -44,10 +44,22 @@ Private Function tiko_SessionBoundedNumber( _
     ByVal valueText As String, ByVal maximumValue As Integer _
 ) As Integer
 
-    Dim As Double parsedValue = Val(Trim(valueText))
-    If parsedValue < 0 Then Return 0
-    If parsedValue > maximumValue Then Return maximumValue
-    Return CInt(parsedValue)
+    Dim As Integer digitValue
+    Dim As Integer parsedValue
+
+    valueText = Trim(valueText)
+    If valueText = "" OrElse maximumValue < 0 OrElse _
+       Len(valueText) > 10 Then Return 0
+
+    For characterIndex As Integer = 1 To Len(valueText)
+        digitValue = Asc(Mid(valueText, characterIndex, 1)) - Asc("0")
+        If digitValue < 0 OrElse digitValue > 9 Then Return 0
+        If digitValue > maximumValue OrElse _
+           parsedValue > (maximumValue - digitValue) \ 10 Then Return 0
+        parsedValue = parsedValue * 10 + digitValue
+    Next characterIndex
+
+    Return parsedValue
 
 End Function
 
@@ -264,8 +276,15 @@ Private Sub tiko_SaveNativeSettings()
         IIf(tiko_ClickToggleBreakpoint <> 0, "1", "0") & Chr(10)
     settingsText &= "KeywordCase=" & _
         LTrim(Str(tiko_KeywordCase)) & Chr(10)
-    settingsText &= "EditorFontId=" & _
-        LTrim(Str(tiko_EditorFontId)) & Chr(10)
+    ' Keep the settings format independent of omaGUI's runtime font slots.
+    ' Existing catalogs use 0=default, 1=Arial, 4=Cascadia and 6=Terminal.
+    Dim As Integer storedFontId = 0
+    Select Case tiko_EditorFontId
+    Case BACKEND_FONT_ARIAL_10_REGULAR: storedFontId = 1
+    Case BACKEND_FONT_CASCADIA_MONO: storedFontId = 4
+    Case BACKEND_FONT_TERMINAL: storedFontId = 6
+    End Select
+    settingsText &= "EditorFontId=" & LTrim(Str(storedFontId)) & Chr(10)
     settingsText &= "EditorFontSize=" & LTrim(Str(tiko_EditorFontSize)) & Chr(10)
     settingsText &= "EditorLineSpacing=" & LTrim(Str(tiko_EditorLineSpacing)) & Chr(10)
     If tiko_LanguageFilenameIsValid(tiko_LanguageFile) <> 0 Then _
@@ -497,9 +516,12 @@ Sub tiko_LoadNativeSettings()
                Asc(valueText) <= 48 + TIKO_KEYWORD_CASE_ORIGINAL Then _
                 tiko_KeywordCase = Val(valueText)
         Case "EditorFontId"
-            If valueText = "0" OrElse valueText = "1" OrElse _
-               valueText = "4" OrElse valueText = "6" Then _
-                tiko_EditorFontId = Val(valueText)
+            Select Case valueText
+            Case "0": tiko_EditorFontId = BACKEND_FONT_DEFAULT
+            Case "1": tiko_EditorFontId = BACKEND_FONT_ARIAL_10_REGULAR
+            Case "4": tiko_EditorFontId = BACKEND_FONT_CASCADIA_MONO
+            Case "6": tiko_EditorFontId = BACKEND_FONT_TERMINAL
+            End Select
         Case "LanguageFile"
             If tiko_LanguageFilenameIsValid(valueText) <> 0 Then _
                 tiko_LanguageFile = valueText
@@ -905,6 +927,20 @@ Function tiko_SaveSessionFile(ByVal requestedFilename As String) As Integer
             tiko_SetStatus("Session editor metadata contains a line break")
             Return 0
         End If
+        If tiko_Documents(documentIndex).split_mode < TIKO_SPLIT_NONE OrElse _
+           tiko_Documents(documentIndex).split_mode > _
+                TIKO_SPLIT_TOP_BOTTOM OrElse _
+           tiko_Documents(documentIndex).split_focus < 0 OrElse _
+           tiko_Documents(documentIndex).split_focus > 1 OrElse _
+           tiko_Documents(documentIndex).split_position_x < 0 OrElse _
+           tiko_Documents(documentIndex).split_position_x > _
+                TIKO_MAX_WINDOW_COORDINATE OrElse _
+           tiko_Documents(documentIndex).split_position_y < 0 OrElse _
+           tiko_Documents(documentIndex).split_position_y > _
+                TIKO_MAX_WINDOW_COORDINATE Then
+            tiko_SetStatus("Session contains invalid split-view coordinates")
+            Return 0
+        End If
 
         sessionText &= "File=" & tiko_Documents(documentIndex).path & lineEnding
         sessionText &= "FileType=" & _
@@ -921,18 +957,31 @@ Function tiko_SaveSessionFile(ByVal requestedFilename As String) As Integer
         sessionText &= "FoldPoints=" & _
             tiko_ProjectFoldpointsText(documentIndex) & lineEnding
         sessionText &= "FirstLine=" & _
-            LTrim(Str(tiko_Documents(documentIndex).vertical_scroll)) & lineEnding
+            LTrim(Str(tiko_Documents(documentIndex).primary_vertical_scroll)) & lineEnding
         sessionText &= "Position=" & _
-            LTrim(Str(tiko_Documents(documentIndex).cursor_pos)) & lineEnding
+            LTrim(Str(tiko_Documents(documentIndex).primary_cursor_pos)) & lineEnding
         sessionText &= "VirtualSpace=" & _
-            LTrim(Str(tiko_Documents(documentIndex).cursor_virtual_space)) & _
+            LTrim(Str(tiko_Documents(documentIndex).primary_cursor_virtual_space)) & _
             lineEnding
-        sessionText &= "FirstLine1=0" & lineEnding
-        sessionText &= "Position1=0" & lineEnding
-        sessionText &= "SplitMode=0" & lineEnding
-        sessionText &= "SplitPositionX=0" & lineEnding
-        sessionText &= "SplitPositionY=0" & lineEnding
-        sessionText &= "FocusEdit=0" & lineEnding
+        sessionText &= "FirstLine1=" & _
+            LTrim(Str(tiko_Documents(documentIndex).secondary_vertical_scroll)) & _
+            lineEnding
+        sessionText &= "Position1=" & _
+            LTrim(Str(tiko_Documents(documentIndex).secondary_cursor_pos)) & _
+            lineEnding
+        sessionText &= "VirtualSpace1=" & _
+            LTrim(Str(tiko_Documents(documentIndex).secondary_cursor_virtual_space)) & _
+            lineEnding
+        sessionText &= "SplitMode=" & _
+            LTrim(Str(tiko_Documents(documentIndex).split_mode)) & lineEnding
+        sessionText &= "SplitPositionX=" & _
+            LTrim(Str(tiko_Documents(documentIndex).split_position_x)) & _
+            lineEnding
+        sessionText &= "SplitPositionY=" & _
+            LTrim(Str(tiko_Documents(documentIndex).split_position_y)) & _
+            lineEnding
+        sessionText &= "FocusEdit=" & _
+            LTrim(Str(tiko_Documents(documentIndex).split_focus)) & lineEnding
         sessionText &= "FileEnd=[-]" & lineEnding
 
         If Len(sessionText) > TIKO_MAX_SESSION_BYTES \ 2 Then
@@ -1065,6 +1114,33 @@ Function tiko_LoadSessionFile(ByVal filename As String) As Integer
                 tiko_SessionBoundedNumber( _
                     valueText, TEXTBOX_MAX_VIRTUAL_SPACE _
                 )
+        Case "FirstLine1"
+            currentEntry.first_line1 = tiko_SessionBoundedNumber( _
+                valueText, TIKO_MAX_SOURCE_BYTES _
+            )
+        Case "Position1"
+            currentEntry.position1 = tiko_SessionBoundedNumber( _
+                valueText, TIKO_MAX_SOURCE_BYTES _
+            )
+        Case "VirtualSpace1"
+            currentEntry.cursor_virtual_space1 = _
+                tiko_SessionBoundedNumber( _
+                    valueText, TEXTBOX_MAX_VIRTUAL_SPACE _
+                )
+        Case "SplitMode"
+            currentEntry.split_mode = tiko_SessionBoundedNumber( _
+                valueText, TIKO_SPLIT_TOP_BOTTOM _
+            )
+        Case "SplitPositionX"
+            currentEntry.split_position_x = tiko_SessionBoundedNumber( _
+                valueText, TIKO_MAX_WINDOW_COORDINATE _
+            )
+        Case "SplitPositionY"
+            currentEntry.split_position_y = tiko_SessionBoundedNumber( _
+                valueText, TIKO_MAX_WINDOW_COORDINATE _
+            )
+        Case "FocusEdit"
+            currentEntry.focus_edit = tiko_SessionBoundedNumber(valueText, 1)
         Case "FileEnd"
             If hasCurrentFile <> 0 Then
                 If entryCount >= TIKO_MAX_DOCUMENTS Then

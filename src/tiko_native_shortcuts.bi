@@ -488,6 +488,20 @@ Private Function tiko_ShortcutModifierState() As Integer
 End Function
 
 
+Private Function tiko_ShortcutModifiersForKey( _
+    ByVal keyCode As Integer, ByVal heldModifiers As Integer _
+) As Integer
+    ' A complete chord can be released between frames. Use the modifiers
+    ' stored with its press, retaining held-state fallback for legacy input.
+    For eventIndex As Integer = 0 To input_KeyEventCount() - 1
+        Dim As Integer eventKey, eventModifiers
+        If input_KeyEvent(eventIndex, eventKey, eventModifiers) <> 0 AndAlso _
+           eventKey = keyCode Then Return eventModifiers
+    Next eventIndex
+    Return heldModifiers
+End Function
+
+
 Private Function tiko_ShortcutKeyName(ByVal keyCode As Integer) As String
 
     Select Case keyCode
@@ -1129,6 +1143,7 @@ Private Function tiko_ShortcutDialogCreate() As Widget Ptr
     button_SetDefault(gui_FindWidget("tiko_keyboard_shortcuts_save"), -1)
     tiko_ShortcutDialogRefresh(dialogData, 0)
     gui_SetFocus(dialogData->listWidget)
+    gui_SetCancelAction(gui_FindWidget("tiko_keyboard_shortcuts_cancel"), -1)
     gui_SetModalRoot(root)
     gui_BringToFront(root)
     Return root
@@ -1270,6 +1285,7 @@ End Function
 Function tiko_ProcessShortcutInput() As Integer
 
     Dim As Integer currentModifiers
+    Dim As Integer heldModifiers
 
     If tiko_ActiveDialogKind = TIKO_DIALOG_KEYBOARD_SHORTCUTS Then
         Return tiko_ProcessShortcutCapture()
@@ -1282,12 +1298,13 @@ Function tiko_ProcessShortcutInput() As Integer
     End If
     If gui_IsModalOpen() <> 0 Then Return 0
 
-    currentModifiers = tiko_ShortcutModifierState()
+    heldModifiers = tiko_ShortcutModifierState()
     For keyCode As Integer = 0 To 511
         If keyCode = FB.SC_CONTROL OrElse keyCode = FB.SC_ALT OrElse _
            keyCode = FB.SC_LSHIFT OrElse keyCode = FB.SC_RSHIFT Then _
             Continue For
         If tiko_KeyJustPressed(keyCode) = 0 Then Continue For
+        currentModifiers = tiko_ShortcutModifiersForKey(keyCode, heldModifiers)
 
         For shortcutIndex As Integer = 0 To tiko_NativeShortcutCount - 1
             Dim As String shortcutText = tiko_ShortcutEffectiveChord( _

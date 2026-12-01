@@ -95,7 +95,7 @@ End Sub
 
 Private Function tiko_ProjectOptionsCreate(ByVal isNewProject As Integer = 0) As Widget Ptr
 
-    Dim As Integer dialogHeight = 360
+    Dim As Integer dialogHeight = 368
     Dim As Integer dialogWidth = 600
     Dim As Integer screenHeight
     Dim As Integer screenWidth
@@ -161,7 +161,7 @@ Private Function tiko_ProjectOptionsCreate(ByVal isNewProject As Integer = 0) As
 
     childWidget = label_Create( _
         "tiko_project_options_path_label", tiko_TranslateUI("Project Path"), _
-        16, 34, RGB(0, 0, 0) _
+        26, 38, RGB(0, 0, 0) _
     )
     If childWidget = 0 Then Goto create_failed
     gui_AddGeneratedWidget(childWidget)
@@ -169,7 +169,7 @@ Private Function tiko_ProjectOptionsCreate(ByVal isNewProject As Integer = 0) As
 
     dialogData->projectPathBox = textbox_Create( _
         "tiko_project_options_path", initialPath, _
-        16, 55, dialogWidth - 76, 24, 0, 0, TEXTBOX_SCROLLBAR_NONE _
+        26, 59, dialogWidth - 94, 24, 0, 0, TEXTBOX_SCROLLBAR_NONE _
     )
     If dialogData->projectPathBox = 0 Then Goto create_failed
     textbox_SetMaxTextBytes( _
@@ -178,7 +178,7 @@ Private Function tiko_ProjectOptionsCreate(ByVal isNewProject As Integer = 0) As
     gui_AddGeneratedWidget(dialogData->projectPathBox)
     gui_SetParent(dialogData->projectPathBox, dialogData->windowWidget)
     childWidget = button_Create("tiko_project_options_browse", "...", _
-        dialogWidth - 48, 55, 32, 24, @tiko_ProjectOptionsBrowsePath)
+        dialogWidth - 56, 59, 32, 24, @tiko_ProjectOptionsBrowsePath)
     If childWidget = 0 Then Goto create_failed
     gui_AddGeneratedWidget(childWidget)
     gui_SetParent(childWidget, dialogData->windowWidget)
@@ -186,7 +186,7 @@ Private Function tiko_ProjectOptionsCreate(ByVal isNewProject As Integer = 0) As
     childWidget = label_Create( _
         "tiko_project_options_description", _
         tiko_TranslateUI("Specify compiler options in addition to the selected build configuration:"), _
-        16, 113, RGB(0, 0, 0) _
+        26, 119, RGB(0, 0, 0) _
     )
     If childWidget = 0 Then Goto create_failed
     gui_AddGeneratedWidget(childWidget)
@@ -194,14 +194,14 @@ Private Function tiko_ProjectOptionsCreate(ByVal isNewProject As Integer = 0) As
 
     childWidget = label_Create( _
         "tiko_project_options_32_label", _
-        "Other Options (32-bit compiler)", 16, 144, RGB(0, 0, 0) _
+        "Other Options (32-bit compiler)", 26, 145, RGB(0, 0, 0) _
     )
     If childWidget = 0 Then Goto create_failed
     gui_AddGeneratedWidget(childWidget)
     gui_SetParent(childWidget, dialogData->windowWidget)
     dialogData->options32Box = textbox_Create( _
         "tiko_project_options_32", initialOptions32, _
-        16, 164, dialogWidth - 32, 24, 0, 0, TEXTBOX_SCROLLBAR_NONE _
+        26, 164, dialogWidth - 50, 24, 0, 0, TEXTBOX_SCROLLBAR_NONE _
     )
     If dialogData->options32Box = 0 Then Goto create_failed
     textbox_SetMaxTextBytes( _
@@ -212,14 +212,14 @@ Private Function tiko_ProjectOptionsCreate(ByVal isNewProject As Integer = 0) As
 
     childWidget = label_Create( _
         "tiko_project_options_64_label", _
-        "Other Options (64-bit compiler)", 16, 204, RGB(0, 0, 0) _
+        "Other Options (64-bit compiler)", 26, 195, RGB(0, 0, 0) _
     )
     If childWidget = 0 Then Goto create_failed
     gui_AddGeneratedWidget(childWidget)
     gui_SetParent(childWidget, dialogData->windowWidget)
     dialogData->options64Box = textbox_Create( _
         "tiko_project_options_64", initialOptions64, _
-        16, 224, dialogWidth - 32, 24, 0, 0, TEXTBOX_SCROLLBAR_NONE _
+        26, 214, dialogWidth - 50, 24, 0, 0, TEXTBOX_SCROLLBAR_NONE _
     )
     If dialogData->options64Box = 0 Then Goto create_failed
     textbox_SetMaxTextBytes( _
@@ -228,7 +228,7 @@ Private Function tiko_ProjectOptionsCreate(ByVal isNewProject As Integer = 0) As
     gui_AddGeneratedWidget(dialogData->options64Box)
     gui_SetParent(dialogData->options64Box, dialogData->windowWidget)
     dialogData->createResourceCheck = checkbox_Create("tiko_project_options_resources", _
-        tiko_TranslateUI("Create resource file and manifest"), 16, 262, resourceChecked)
+        tiko_TranslateUI("Create resource file and manifest"), 26, 249, resourceChecked)
     If dialogData->createResourceCheck = 0 Then Goto create_failed
     gui_AddGeneratedWidget(dialogData->createResourceCheck)
     gui_SetParent(dialogData->createResourceCheck, dialogData->windowWidget)
@@ -252,6 +252,7 @@ Private Function tiko_ProjectOptionsCreate(ByVal isNewProject As Integer = 0) As
     gui_SetParent(childWidget, dialogData->windowWidget)
 
     button_SetDefault(gui_FindWidget("tiko_project_options_save"), -1)
+    gui_SetCancelAction(gui_FindWidget("tiko_project_options_cancel"), -1)
     gui_SetModalRoot(root)
     gui_BringToFront(root)
     Return root
@@ -561,6 +562,7 @@ Private Function tiko_CommandLineCreate() As Widget Ptr
     gui_AddGeneratedWidget(childWidget)
     gui_SetParent(childWidget, dialogData->windowWidget)
 
+    gui_SetCancelAction(gui_FindWidget("tiko_command_line_cancel"), -1)
     gui_SetModalRoot(root)
     gui_BringToFront(root)
     Return root

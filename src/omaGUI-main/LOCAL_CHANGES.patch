@@ -1,0 +1,31 @@
+diff --git a/src/backend/backend.bi b/src/backend/backend.bi
+index 4012c3750..a8a529d23 100644
+--- a/src/backend/backend.bi
++++ b/src/backend/backend.bi
+@@ -69,0 +70,2 @@ Const BACKEND_FONT_LIBERATION_SANS_BOLD As Integer = 10
++' Tiko's compact keyword editors use a separately rasterized 9-point face.
++Const BACKEND_FONT_CASCADIA_MONO_9 As Integer = 43
+@@ -73 +75,2 @@ Const BACKEND_FONT_EXTERNAL_FIRST As Integer = 11
+-Const BACKEND_FONT_LAST As Integer = 42
++Const BACKEND_FONT_EXTERNAL_LAST As Integer = 42
++Const BACKEND_FONT_LAST As Integer = BACKEND_FONT_CASCADIA_MONO_9
+diff --git a/src/backend/backend_gfxlib.bas b/src/backend/backend_gfxlib.bas
+index 6609fcb9e..9589b15ca 100644
+--- a/src/backend/backend_gfxlib.bas
++++ b/src/backend/backend_gfxlib.bas
+@@ -1626 +1626 @@ Function backend_IsFontAvailable(ByVal font_id As Integer) As Integer
+-         BACKEND_FONT_LIBERATION_SANS_BOLD
++         BACKEND_FONT_LIBERATION_SANS_BOLD, BACKEND_FONT_CASCADIA_MONO_9
+@@ -1630 +1630 @@ Function backend_IsFontAvailable(ByVal font_id As Integer) As Integer
+-    Case BACKEND_FONT_EXTERNAL_FIRST To BACKEND_FONT_LAST
++    Case BACKEND_FONT_EXTERNAL_FIRST To BACKEND_FONT_EXTERNAL_LAST
+@@ -1644,0 +1645,2 @@ Function backend_GetFontPointSize(ByVal font_id As Integer) As Integer
++    Case BACKEND_FONT_CASCADIA_MONO_9
++        Return 9
+diff --git a/src/widgets/textbox.bas b/src/widgets/textbox.bas
+index d933c49e7..4e997bc4e 100644
+--- a/src/widgets/textbox.bas
++++ b/src/widgets/textbox.bas
+@@ -8599 +8599 @@ Sub textbox_SetFont(ByVal w As Widget Ptr, ByVal font_id As Integer)
+-       font_id > BACKEND_FONT_LIBERATION_SANS_BOLD Then font_id = BACKEND_FONT_DEFAULT
++       font_id > BACKEND_FONT_LAST Then font_id = BACKEND_FONT_DEFAULT
