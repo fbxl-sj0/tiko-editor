@@ -258,7 +258,26 @@ Private Function tiko_EditorMatchBytes(ByRef key As Const String, ByRef position
     If byteCount > Len(key) - position Then Return 0
     If byteCount > 0 Then
         If expectedBytes = 0 Then Return 0
-        If oma_BytesEqual(StrPtr(key) + position, expectedBytes, byteCount) = 0 Then Return 0
+        Dim As Const UByte Ptr sourceBytes = _
+            Cast(Const UByte Ptr, StrPtr(key) + position)
+        Dim As Const UByte Ptr compareBytes = Cast(Const UByte Ptr, expectedBytes)
+        Dim As Integer comparedBytes = 0
+        ' Keyword lists can make these spans tens of thousands of bytes.
+        ' Keep each platform byte-comparison operation within one documented
+        ' block so large or unaligned reads never cross a borrowed span.
+#If (Defined(__FB_ARM__) And Not Defined(__FB_64BIT__)) Or _
+    (__FB_ARCH__ = "s390x")
+        ' The 32-bit ARM and s390x emulated libc paths can fault in wide
+        ' comparisons of the long keyword tables. Read each byte inside the
+        ' already validated span on these targets.
+        For comparedBytes = 0 To byteCount - 1
+            If sourceBytes[comparedBytes] <> compareBytes[comparedBytes] Then _
+                Return 0
+        Next comparedBytes
+#Else
+        If oma_BytesEqual(sourceBytes, compareBytes, byteCount) = 0 Then _
+            Return 0
+#EndIf
     End If
     position += byteCount
     Return -1

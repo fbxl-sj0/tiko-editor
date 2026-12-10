@@ -98,6 +98,8 @@ Private Function tiko_StartupArgumentPath( _
 
     Dim As Integer hasDirectorySeparator
     Dim As Integer isAbsolutePath
+    Dim As Integer volumeSeparatorPosition
+    Dim As Integer pathSeparatorPosition
     Dim As String baseDirectory
     Dim As String separatorText = tiko_InstancePathSeparator()
 
@@ -113,6 +115,15 @@ Private Function tiko_StartupArgumentPath( _
         Left(argumentText, 2) = "//") Then isAbsolutePath = -1
 #Else
     If Left(argumentText, 1) = "/" Then isAbsolutePath = -1
+#If Defined(__FB_AMIGA__) Or Defined(__FB_AROS__) Or Defined(__FB_RISCOS__)
+    ' AmigaDOS and RISC OS volume paths are already rooted.
+    volumeSeparatorPosition = InStr(argumentText, ":")
+    pathSeparatorPosition = InStr(argumentText, "/")
+    If volumeSeparatorPosition > 1 AndAlso _
+       (pathSeparatorPosition = 0 OrElse _
+        volumeSeparatorPosition < pathSeparatorPosition) Then _
+        isAbsolutePath = -1
+#EndIf
 #EndIf
 
     For charPosition As Integer = 1 To Len(argumentText)

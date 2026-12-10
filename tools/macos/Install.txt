@@ -1,0 +1,17 @@
+Tiko Editor for macOS
+
+Drag Tiko Editor into Applications, then launch it from Finder.
+This build targets macOS 12 or later and includes FreeBASIC and MoltenVK.
+
+To compile and run from the editor, install Apple's Command Line Tools once.
+In Terminal, run:
+
+    xcode-select --install
+
+Open or create a .bas file in Tiko. Save it and press F5 to build and run.
+On keyboards where the function row controls system features, use Fn-F5.
+
+The compiler log is available in the bottom pane. Console profiles run in
+Terminal so programs can read keyboard input. Select a GUI build profile
+for graphical programs. To capture console output in the bottom pane,
+turn off Run compiled programs using command window in Environment Options.

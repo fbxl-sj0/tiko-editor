@@ -1,0 +1,34 @@
+#!/bin/sh
+# Project: Tiko Editor
+# File: fbc
+# Purpose: Run the bundled FreeBASIC compiler inside a movable macOS app.
+# Responsibilities: Resolve the installed Apple tools and the FreeBASIC prefix.
+# SDK installation and compiler options belong to Apple and the caller.
+
+set -eu
+
+bin_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+prefix=$(dirname -- "$bin_dir")
+
+# Version and help queries also drive the editor's compiler detection.
+# They require no SDK, so let them work before the developer tools are installed.
+case "${1:-}" in
+    -version|-help|--help)
+        exec "$prefix/lib/freebasic/libexec/fbc-real" -prefix "$prefix" "$@"
+        ;;
+esac
+
+if ! SDKROOT=$(/usr/bin/xcrun --sdk macosx --show-sdk-path 2>/dev/null) ||
+   ! CLANG=$(/usr/bin/xcrun --find clang 2>/dev/null) ||
+   ! AS=$(/usr/bin/xcrun --find as 2>/dev/null) ||
+   ! AR=$(/usr/bin/xcrun --find ar 2>/dev/null) ||
+   ! LD=$(/usr/bin/xcrun --find ld 2>/dev/null); then
+    echo "FreeBASIC needs Apple Command Line Tools. Run xcode-select --install in Terminal, then retry the build." >&2
+    exit 1
+fi
+GCC=$CLANG
+export SDKROOT CLANG GCC AS AR LD
+
+exec "$prefix/lib/freebasic/libexec/fbc-real" -prefix "$prefix" "$@"
+
+# end of fbc

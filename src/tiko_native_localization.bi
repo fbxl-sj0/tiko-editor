@@ -923,7 +923,7 @@ End Function
 Sub tiko_LocalizationInit()
 
     Dim As String fontDirectory = tiko_LocaleJoinPath( _
-        tiko_LocaleJoinPath(ExePath(), "assets"), "fonts" _
+        tiko_AssetDirectory(), "fonts" _
     )
 
     ' Use bundled desktop-size UI glyphs on every target. The backend retains

@@ -290,6 +290,8 @@ Private Function tiko_ResolveProjectPath( _
     ByVal projectFilename As String, ByVal sourceFilename As String _
 ) As String
 
+    Dim As Integer volumeSeparatorPosition
+    Dim As Integer pathSeparatorPosition
     Dim As String normalizedSource = tiko_NormalizeProjectPath(sourceFilename)
     Dim As String projectDirectory = tiko_NormalizeProjectPath( _
         tiko_ProjectDirectory(projectFilename) _
@@ -297,6 +299,15 @@ Private Function tiko_ResolveProjectPath( _
 
     If normalizedSource = "" Then Return ""
     If Left(normalizedSource, 1) = "/" Then Return normalizedSource
+#If Defined(__FB_AROS__) Or Defined(__FB_AMIGA__) Or Defined(__FB_RISCOS__)
+    ' A native volume prefix makes this path absolute before the first slash.
+    volumeSeparatorPosition = InStr(normalizedSource, ":")
+    pathSeparatorPosition = InStr(normalizedSource, "/")
+    If volumeSeparatorPosition > 1 AndAlso _
+       (pathSeparatorPosition = 0 OrElse _
+        volumeSeparatorPosition < pathSeparatorPosition) Then _
+        Return normalizedSource
+#EndIf
     If Len(normalizedSource) >= 2 AndAlso _
        Mid(normalizedSource, 2, 1) = ":" Then
 #If Defined(__FB_WIN32__)

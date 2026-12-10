@@ -1013,8 +1013,10 @@ Dim Shared As ZString * 64 tiko_BuildOptionCaptions(0 To TIKO_BUILD_OPTION_COUNT
     elsewhere in the user's option string.
 '/
 Private Function tiko_BuildOptionSpan(ByVal optionsText As String, ByVal wanted As String, _
-    ByRef spanStart As Integer, ByRef spanLength As Integer) As Integer
+    ByRef spanStart As Integer, ByRef spanLength As Integer, _
+    ByVal lastMatch As Integer = 0) As Integer
 
+    Dim As Integer found
     Dim As Integer splitPosition = InStr(wanted, " ")
     Dim As String firstToken = wanted, secondToken
     If splitPosition > 0 Then
@@ -1036,14 +1038,16 @@ Private Function tiko_BuildOptionSpan(ByVal optionsText As String, ByVal wanted 
                    UCase(tokenText) = UCase(secondToken) Then
                     spanStart = pendingStart
                     spanLength = position - pendingStart
-                    Return -1
+                    found = -1
+                    If lastMatch = 0 Then Return found
                 End If
                 pendingStart = 0
                 If UCase(tokenText) = UCase(firstToken) Then
                     If secondToken = "" Then
                         spanStart = tokenStart
                         spanLength = position - tokenStart
-                        Return -1
+                        found = -1
+                        If lastMatch = 0 Then Return found
                     End If
                     pendingStart = tokenStart
                 End If
@@ -1055,8 +1059,34 @@ Private Function tiko_BuildOptionSpan(ByVal optionsText As String, ByVal wanted 
             tokenText &= Chr(characterCode)
         End If
     Next position
-    Return 0
+    Return found
 
+End Function
+
+
+Private Function tiko_BuildEffectiveOptions(ByVal profileIndex As Integer) As String
+    Dim As Integer targetBits = tiko_BuildProfiles(profileIndex).target_bits
+    Dim As String optionsText = tiko_BuildProfiles(profileIndex).options & _
+        " " & tiko_GlobalCompilerOptions
+    If tiko_ProjectActive <> 0 Then
+        If targetBits = 0 Then targetBits = IIf(SizeOf(Any Ptr) = 8, 64, 32)
+        If targetBits = 64 Then
+            optionsText &= " " & tiko_ProjectOther64
+        Else
+            optionsText &= " " & tiko_ProjectOther32
+        End If
+    End If
+    Return optionsText
+End Function
+
+
+Private Function tiko_BuildUsesGuiSubsystem(ByRef optionsText As Const String) As Integer
+    Dim As Integer guiPosition = 0, consolePosition = 0, spanLength = 0
+    ' The selected subsystem still controls F5 routing on targets where FBC
+    ' ignores these switches. Use the last selection in the profile options.
+    tiko_BuildOptionSpan(optionsText, "-s gui", guiPosition, spanLength, -1)
+    tiko_BuildOptionSpan(optionsText, "-s console", consolePosition, spanLength, -1)
+    Return guiPosition > consolePosition
 End Function
 
 

@@ -138,7 +138,11 @@ Private Function tiko_SettingsDirectory() As String
     If baseDirectory = "" Then
         homeDirectory = Environ("HOME")
         If homeDirectory <> "" Then
+#If Defined(__FB_DARWIN__)
+            baseDirectory = homeDirectory & "/Library/Application Support"
+#Else
             baseDirectory = homeDirectory & pathSeparator & ".config"
+#EndIf
             tiko_EnsureSettingsDirectory(baseDirectory)
         End If
     End If
@@ -361,7 +365,11 @@ Sub tiko_LoadNativeSettings()
     tiko_CompactMenusEnabled = 0
     tiko_CheckUpdatesEnabled = -1
     tiko_DisableCompileBeep = 0
+#If Defined(__FB_DARWIN__) And Not Defined(__FB_IOS__)
+    tiko_RunViaTerminalEnabled = -1
+#Else
     tiko_RunViaTerminalEnabled = 0
+#EndIf
     tiko_CompileAutoSaveEnabled = -1
     tiko_AutoIndentEnabled = -1
     tiko_ConfineCaretEnabled = -1

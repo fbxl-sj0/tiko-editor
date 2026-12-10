@@ -253,7 +253,10 @@ Multiple-instance handoff opens forwarded paths in the running editor, but the
 Win32 backend also restores and raises the primary window. Other gfxlib targets
 open the paths without a platform-specific activation request. Native Run
 captures standard output and error in Tiko's output pane when it runs
-synchronously. The native theme picker,
+synchronously. F5 follows the active build profile on every target: console
+programs open a system terminal, and GUI programs run without one. F5's
+console launch does not depend on the optional Run via Terminal preference.
+The native theme picker,
 bounded theme-file editor, compiler include paths, build profiles, and
 successful-build sound preference are implemented. Native themes apply
 per-style foregrounds and backgrounds, bold, italic, and underline, caret and marker
@@ -305,6 +308,10 @@ chmod +x _compile.sh
 
 On Windows, run `_compile.bat`. Both scripts build `src/tiko.bas` and include
 the bundled `src/omaGUI-main` toolkit.
+
+The Unix build uses gfxlib3 on x86_64 and AArch64 targets. Other architectures
+use gfxlib2. Cross-builds can set `TIKO_TARGET_ARCH`; the script otherwise
+uses `FBC_ARCH` or the native architecture reported by `uname`.
 
 FreeBASIC 1.10.x builds use fixed-size windows, do not poll native touch
 contacts, and use `BEEP` for compile feedback. FreeBASIC 1.20 or newer enables

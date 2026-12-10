@@ -34,7 +34,7 @@ Private Function tiko_CreateLogoWidget(ByVal widgetName As String, ByVal x As In
     Dim As String errorText
     ' gfxlib 1.10 cannot BLOAD PNG. The BMP copy retains the same alpha pixels.
     Dim As String logoPaths(0 To 5) = { _
-        ExePath & "/assets/app.png", ExePath & "/assets/app.bmp", _
+        tiko_AssetDirectory() & "/app.png", tiko_AssetDirectory() & "/app.bmp", _
         ExePath & "/../src/Images/app.png", ExePath & "/../src/Images/app.bmp", _
         CurDir & "/src/Images/app.png", CurDir & "/src/Images/app.bmp" _
     }

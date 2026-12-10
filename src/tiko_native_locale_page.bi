@@ -147,6 +147,7 @@ Private Sub tiko_LocalePageNew(ByVal w As Widget Ptr)
     backend_GetSize screenWidth, screenHeight
     Dim As Widget Ptr root = New Widget
     Dim As TikoLocaleNameDialogData Ptr nameData = New TikoLocaleNameDialogData
+    Dim As Widget Ptr child
     If root = 0 OrElse nameData = 0 Then
         If root <> 0 Then Delete root
         If nameData <> 0 Then Delete nameData
@@ -170,7 +171,7 @@ Private Sub tiko_LocalePageNew(ByVal w As Widget Ptr)
     If tiko_LocalePageAdd(nameData->windowWidget, root) = 0 Then _
         Goto create_failed
     subwindow_SetCloseHandler(nameData->windowWidget, @tiko_LocaleNameCancel)
-    Dim As Widget Ptr child = label_Create("tiko_locale_new_label", tiko_TranslateUI("Language filename (*.lang)"), 16, 38)
+    child = label_Create("tiko_locale_new_label", tiko_TranslateUI("Language filename (*.lang)"), 16, 38)
     If tiko_LocalePageAdd(child, nameData->windowWidget) = 0 Then Goto create_failed
     nameData->filenameText = textbox_Create("tiko_locale_new_filename", "new_language.lang", 16, 58, 388, 24, 0, 0, TEXTBOX_SCROLLBAR_NONE)
     If tiko_LocalePageAdd(nameData->filenameText, nameData->windowWidget) = 0 Then Goto create_failed

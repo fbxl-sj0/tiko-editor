@@ -81,6 +81,8 @@ Private Function tiko_CompilerAbsolutePath( _
 ) As String
 
     Dim As Integer isAbsolute
+    Dim As Integer volumeSeparatorPosition
+    Dim As Integer pathSeparatorPosition
 
     If candidatePath = "" Then Return ""
 #If Defined(__FB_WIN32__)
@@ -90,6 +92,15 @@ Private Function tiko_CompilerAbsolutePath( _
        Mid(candidatePath, 2, 1) = ":" AndAlso _
        (Mid(candidatePath, 3, 1) = "/" OrElse _
         Mid(candidatePath, 3, 1) = Chr(92)) Then isAbsolute = -1
+#ElseIf Defined(__FB_AROS__) Or Defined(__FB_AMIGA__) Or _
+    Defined(__FB_RISCOS__)
+    ' Native volume paths are rooted even though they do not start with /.
+    volumeSeparatorPosition = InStr(candidatePath, ":")
+    pathSeparatorPosition = InStr(candidatePath, "/")
+    If volumeSeparatorPosition > 1 AndAlso _
+       (pathSeparatorPosition = 0 OrElse _
+        volumeSeparatorPosition < pathSeparatorPosition) Then _
+        isAbsolute = -1
 #Else
     If Left(candidatePath, 1) = "/" Then isAbsolute = -1
 #EndIf
@@ -315,6 +326,39 @@ Sub tiko_CompilerCatalogRefresh()
 End Sub
 
 
+#If Defined(__FB_WINCE__)
+Private Function tiko_WinCEHostBridgeRoot() As String
+
+    Dim As String executablePath = Command(0)
+    Dim As String applicationDirectory
+    Dim As Integer lastSeparator = InStrRev(executablePath, "/")
+
+    If InStrRev(executablePath, Chr(92)) > lastSeparator Then _
+        lastSeparator = InStrRev(executablePath, Chr(92))
+    If lastSeparator > 0 Then
+        applicationDirectory = Left(executablePath, lastSeparator - 1)
+    Else
+        applicationDirectory = ExePath()
+    End If
+    Return applicationDirectory
+
+End Function
+
+
+Private Function tiko_WinCEHostBridgePath() As String
+
+    Dim As String applicationDirectory = tiko_WinCEHostBridgeRoot()
+
+    If applicationDirectory = "" Then Return ""
+    If Right(applicationDirectory, 1) <> Chr(92) Then _
+        applicationDirectory &= Chr(92)
+
+    Return applicationDirectory & "tools" & Chr(92) & "tiko-fbc-bridge.exe"
+
+End Function
+#EndIf
+
+
 Private Function tiko_CompilerConfiguredValue() As String
 
     Dim As String environmentPath = Trim(Environ("TIKO_FBC"))
@@ -346,7 +390,13 @@ Function tiko_CompilerEffectivePath( _
     If tiko_CompilerCatalogReady = 0 Then tiko_CompilerCatalogRefresh
     If tiko_CompilerCandidateCount > 0 Then _
         Return tiko_CompilerCandidates(0)
+#If Defined(__FB_WINCE__)
+    ' CE runs the bridge packaged beside Tiko; the ARM compiler itself runs
+    ' on the host and receives requests through the shared Storage Card.
+    Return tiko_WinCEHostBridgePath()
+#Else
     Return "fbc"
+#EndIf
 
 End Function
 
@@ -371,7 +421,6 @@ Private Function tiko_CompilerPathMatchesTarget( _
     Return 0
 
 End Function
-
 
 Function tiko_CompilerPathForTarget( _
     ByVal targetBits As Integer, ByVal profileCompilerPath As String _

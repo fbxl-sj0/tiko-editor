@@ -174,6 +174,12 @@ Private Sub tiko_SetMenuItemDetails(ByVal menuWidget As Widget Ptr, ByVal itemIn
     Case TIKO_ACTION_BUILD, TIKO_ACTION_BUILD_RUN, TIKO_ACTION_REBUILD_ALL, _
          TIKO_ACTION_COMMAND_LINE, TIKO_ACTION_DEBUG_START
         isEnabled = hasBuildTarget
+    Case TIKO_ACTION_BUILD_ANDROID_APK
+#If Defined(__FB_ANDROID__)
+        isEnabled = tiko_CanBuildAndroidApk()
+#Else
+        isEnabled = 0
+#EndIf
     Case TIKO_ACTION_QUICK_RUN
         isEnabled = IIf( _
             tiko_ProjectActive = 0 AndAlso hasDocument <> 0, -1, 0 _
@@ -1078,6 +1084,10 @@ Sub tiko_ShowMenu(ByVal menuIndex As Integer, ByVal menuX As Integer)
         tiko_AddPopupItem("Build And Execute", TIKO_ACTION_BUILD_RUN)
         tiko_AddPopupItem("Compile", TIKO_ACTION_BUILD)
         tiko_AddPopupItem("Rebuild All", TIKO_ACTION_REBUILD_ALL)
+#If Defined(__FB_ANDROID__)
+        tiko_AddPopupSeparator
+        tiko_AddPopupItem("Build Android APK...", TIKO_ACTION_BUILD_ANDROID_APK)
+#EndIf
         tiko_AddPopupSeparator
         tiko_AddPopupItem("Quick Run", TIKO_ACTION_QUICK_RUN)
         tiko_AddPopupItem("Run Executable", TIKO_ACTION_RUN_EXECUTABLE)
@@ -1456,6 +1466,10 @@ Sub tiko_ExecuteMenuAction(ByVal actionId As Integer, ByVal itemText As String)
         tiko_RequestBuild(0)
     Case TIKO_ACTION_BUILD_RUN
         tiko_RequestBuild(-1)
+    Case TIKO_ACTION_BUILD_ANDROID_APK
+#If Defined(__FB_ANDROID__)
+        tiko_RequestAndroidApk
+#EndIf
     Case TIKO_ACTION_QUICK_RUN
         tiko_RequestQuickRun
     Case TIKO_ACTION_BUILD_PROFILE_CONFIGURE
