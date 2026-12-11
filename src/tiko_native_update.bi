@@ -271,6 +271,11 @@ End Sub
 
 Sub tiko_CheckForUpdates(ByVal manualRequest As Integer)
 
+#If Defined(__FB_DOS__)
+    If manualRequest <> 0 Then _
+        tiko_SetStatus("Update checks are unavailable in the DOS package")
+    Return
+#Else
     Dim As TikoUpdateTask Ptr task
     Dim As String outputPath
 
@@ -321,6 +326,7 @@ Sub tiko_CheckForUpdates(ByVal manualRequest As Integer)
     End If
 
     If manualRequest <> 0 Then tiko_SetStatus("Checking for Updates...")
+#EndIf
 
 End Sub
 

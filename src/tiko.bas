@@ -140,6 +140,7 @@ Const TIKO_KEYWORD_TERM_MAX_BYTES As Integer = 256
 Const TIKO_MAX_PROJECT_OPTION_BYTES As Integer = 4096
 Const TIKO_MAX_COMPILER_INCLUDE_PATHS_BYTES As Integer = 4096
 Const TIKO_MAX_SHELL_COMMAND_BYTES As Integer = 30000
+Const TIKO_DOS_COMMAND_TAIL_LIMIT As Integer = 120
 #If Defined(__FB_AROS__) Or Defined(__FB_AMIGA__)
 ' The AROS package smoke uses a 1 MiB CLI stack before starting FreeBASIC.
 Const TIKO_AMIGADOS_CLI_STACK_BYTES As Integer = 1048576
@@ -505,6 +506,7 @@ Type TikoCommandTask
     As Integer taskKind
     As String shellCommand
     As String commandScriptPath
+    As String commandResponsePath
     As String nativeStatusPath
     As String logPath
     As String outputPath
@@ -1624,6 +1626,8 @@ Private Function tiko_GetTemporaryDirectory() As String
 #If Defined(__FB_AROS__) Or Defined(__FB_AMIGA__)
         ' A volume colon already separates the volume from its root directory.
         If Right(directoryPath, 1) <> ":" Then directoryPath &= "/"
+#ElseIf Defined(__FB_DOS__)
+        directoryPath &= Chr(92)
 #ElseIf Defined(__FB_WIN32__)
         directoryPath &= Chr(92)
 #Else
@@ -1641,6 +1645,18 @@ Private Function tiko_MakeTemporaryPath(ByVal extension As String) As String
     Dim As String candidatePath
     Dim As String temporaryDirectory = tiko_GetTemporaryDirectory()
 
+#If Defined(__FB_DOS__)
+    Dim As String dosExtension = Left(LCase(extension), 3)
+    If dosExtension = "" Then Return ""
+    For attempt As Integer = 1 To TIKO_TEMP_PATH_ATTEMPTS
+        tiko_TempNameCounter += 1
+        If tiko_TempNameCounter > 99999 Then tiko_TempNameCounter = 1
+        candidatePath = temporaryDirectory & "TIK" & _
+            Right("00000" & LTrim(Str(tiko_TempNameCounter)), 5) & _
+            "." & dosExtension
+        If Dir(candidatePath) = "" Then Return candidatePath
+    Next attempt
+#Else
     For attempt As Integer = 1 To TIKO_TEMP_PATH_ATTEMPTS
         tiko_TempNameCounter += 1
         candidatePath = temporaryDirectory & "tiko-" & _
@@ -1648,6 +1664,7 @@ Private Function tiko_MakeTemporaryPath(ByVal extension As String) As String
             LTrim(Str(tiko_TempNameCounter)) & "." & extension
         If Dir(candidatePath) = "" Then Return candidatePath
     Next attempt
+#EndIf
 
     Return ""
 
@@ -1746,6 +1763,17 @@ Private Function tiko_QuoteShellArgument(ByVal argumentText As String) As String
 #ElseIf Defined(__FB_RISCOS__)
     ' RISC OS CLI accepts double-quoted command arguments, not POSIX quotes.
     If Instr(argumentText, Chr(34)) <> 0 Then Return ""
+    Return Chr(34) & argumentText & Chr(34)
+#ElseIf Defined(__FB_DOS__)
+    ' COMMAND.COM does not understand POSIX single-quote escaping.
+    If Instr(argumentText, Chr(34)) <> 0 OrElse _
+       Instr(argumentText, "%") <> 0 OrElse _
+       Instr(argumentText, "!") <> 0 OrElse _
+       Instr(argumentText, "&") <> 0 OrElse _
+       Instr(argumentText, "|") <> 0 OrElse _
+       Instr(argumentText, "<") <> 0 OrElse _
+       Instr(argumentText, ">") <> 0 OrElse _
+       Instr(argumentText, "^") <> 0 Then Return ""
     Return Chr(34) & argumentText & Chr(34)
 #Else
     quotedText = Chr(39)
@@ -1933,8 +1961,8 @@ End Function
 Private Function tiko_AppendCompilerSwitches(ByRef quotedArguments As String, ByVal optionsText As String, ByVal windowsTarget As Integer) As Integer
 #If Not Defined(__FB_WIN32__) Or Defined(__FB_WINCE__)
     If windowsTarget = 0 Then
-        ' Unix targets and the WinCE target reject the desktop subsystem
-        ' switch. Keep the portable profile choices on disk, but omit them
+        ' Unix, DOS, and WinCE targets reject desktop subsystem switches.
+        ' Keep the portable profile choices on disk, but omit them
         ' from the FBC command line when the selected compiler cannot use them.
         Dim As Integer spanStart, spanLength
         Dim As String subsystemOptions(0 To 1) = {"-s gui", "-s console"}
@@ -5313,13 +5341,18 @@ Private Sub tiko_CommandWorker(ByVal userData As Any Ptr)
 End Sub
 #EndIf
 
-#If Defined(__FB_AROS__) Or Defined(__FB_AMIGA__) Or Defined(__FB_RISCOS__)
+#If Defined(__FB_DOS__) Or Defined(__FB_AROS__) Or Defined(__FB_AMIGA__) Or Defined(__FB_RISCOS__)
 Private Sub tiko_DeleteCommandScript(ByVal task As TikoCommandTask Ptr)
 
-    If task = 0 OrElse task->commandScriptPath = "" Then Exit Sub
-    If tiko_NativeFileExists(task->commandScriptPath) <> 0 Then _
+    If task = 0 Then Exit Sub
+    If task->commandScriptPath <> "" AndAlso _
+       tiko_NativeFileExists(task->commandScriptPath) <> 0 Then _
         Kill task->commandScriptPath
     task->commandScriptPath = ""
+    If task->commandResponsePath <> "" AndAlso _
+       tiko_NativeFileExists(task->commandResponsePath) <> 0 Then _
+        Kill task->commandResponsePath
+    task->commandResponsePath = ""
 
 End Sub
 
@@ -5724,10 +5757,14 @@ Private Sub tiko_BuildCurrentDocument( _
     Dim As String shellCommand
     Dim As String commandScriptPath
     Dim As String commandScriptText
+    Dim As String commandResponsePath
+    Dim As String commandResponseText
+    Dim As String dosCompilerCommand
     Dim As String quotedCommandScriptPath
     Dim As String commandScriptError
     Dim As String nativeStatusPath
     Dim As String quotedNativeStatusPath
+    Dim As Integer nativeStatusResult
     Dim As String nativeConsoleWindow
     Dim As String quotedNativeConsoleWindow
     Dim As String nativeRunDirectory
@@ -6017,6 +6054,12 @@ Private Sub tiko_BuildCurrentDocument( _
         ' Compile a source by its basename from its AmigaDOS volume directory.
         workingDirectory = tiko_ProjectDirectory(sourcePath)
     End If
+#ElseIf Defined(__FB_DOS__)
+    If tiko_ProjectActive <> 0 Then
+        workingDirectory = tiko_ProjectDirectory(tiko_ProjectPath)
+    Else
+        workingDirectory = tiko_ProjectDirectory(sourcePath)
+    End If
 #Else
     If tiko_ProjectActive <> 0 Then _
         workingDirectory = tiko_ProjectDirectory(tiko_ProjectPath)
@@ -6219,6 +6262,101 @@ Private Sub tiko_BuildCurrentDocument( _
         tiko_SetStatus("Could not write the RISC OS build script: " & commandScriptError)
         Return
     End If
+#ElseIf Defined(__FB_DOS__)
+    commandResponsePath = tiko_MakeTemporaryPath("rsp")
+    commandScriptPath = tiko_MakeTemporaryPath("bat")
+    nativeStatusPath = tiko_MakeTemporaryPath("sta")
+    If commandResponsePath = "" OrElse commandScriptPath = "" OrElse _
+       nativeStatusPath = "" Then
+        tiko_SetStatus("Could not create DOS build response files")
+        Return
+    End If
+
+    quotedCommandScriptPath = _
+        tiko_QuoteShellArgument(commandScriptPath)
+    quotedNativeStatusPath = tiko_QuoteShellArgument(nativeStatusPath)
+    If quotedCommandScriptPath = "" OrElse _
+       quotedNativeStatusPath = "" OrElse _
+       tiko_QuoteShellArgument(commandResponsePath) = "" OrElse _
+       InStr(commandResponsePath, " ") <> 0 OrElse _
+       InStr(commandScriptPath, " ") <> 0 OrElse _
+       InStr(logPath, " ") <> 0 OrElse _
+       InStr(compilerPath, " ") <> 0 OrElse _
+       InStr(nativeStatusPath, " ") <> 0 Then
+        tiko_SetStatus("DOS F5 requires short paths without spaces")
+        Return
+    End If
+
+    commandResponseText = Trim(compilerOptionArguments) & _
+        " -x " & quotedOutput & " " & quotedSource & _
+        projectSourceArguments & Chr(13) & Chr(10)
+    If Len(commandResponseText) > TIKO_MAX_SHELL_COMMAND_BYTES Then
+        tiko_SetStatus("DOS compiler response file exceeds the input limit")
+        Return
+    End If
+    If tiko_SaveFile( _
+        commandResponsePath, commandResponseText, commandScriptError _
+    ) = 0 Then
+        tiko_SetStatus("Could not write the DOS compiler response file: " & _
+            commandScriptError)
+        Return
+    End If
+
+    /'
+        COMMAND.COM can redirect a program's standard output directly. The
+        bundled DJGPP REDIR utility cannot be launched through Shell from a
+        protected-mode FreeBASIC application, so keep this child command native.
+    '/
+    dosCompilerCommand = compilerPath & " @" & commandResponsePath & _
+        " > " & logPath
+    If Len(dosCompilerCommand) > TIKO_DOS_COMMAND_TAIL_LIMIT Then
+        If tiko_NativeFileExists(commandResponsePath) <> 0 Then _
+            Kill commandResponsePath
+        tiko_SetStatus("DOS compiler command exceeds COMMAND.COM's command tail")
+        Return
+    End If
+
+    commandScriptText = "@echo off" & Chr(13) & Chr(10)
+    If Len(workingDirectory) >= 2 AndAlso _
+       Mid(workingDirectory, 2, 1) = ":" Then
+        commandScriptText &= Left(workingDirectory, 2) & _
+            Chr(13) & Chr(10)
+    End If
+    commandScriptText &= "cd " & quotedWorkingDirectory & _
+        Chr(13) & Chr(10) & _
+        "if errorlevel 1 goto TIKOBUILDFAIL" & Chr(13) & Chr(10) & _
+        dosCompilerCommand & Chr(13) & Chr(10) & _
+        "if errorlevel 1 goto TIKOBUILDFAIL" & Chr(13) & Chr(10) & _
+        "echo 0 > " & nativeStatusPath & Chr(13) & Chr(10) & _
+        "goto TIKOBUILDDONE" & Chr(13) & Chr(10) & _
+        ":TIKOBUILDFAIL" & Chr(13) & Chr(10) & _
+        "echo 1 > " & nativeStatusPath & Chr(13) & Chr(10) & _
+        ":TIKOBUILDDONE" & Chr(13) & Chr(10)
+    If Len(commandScriptText) > TIKO_MAX_SHELL_COMMAND_BYTES Then
+        If tiko_NativeFileExists(commandResponsePath) <> 0 Then _
+            Kill commandResponsePath
+        tiko_SetStatus("DOS build script exceeds the input limit")
+        Return
+    End If
+    If tiko_SaveFile( _
+        commandScriptPath, commandScriptText, commandScriptError _
+    ) = 0 Then
+        If tiko_NativeFileExists(commandResponsePath) <> 0 Then _
+            Kill commandResponsePath
+        tiko_SetStatus("Could not write the DOS build script: " & _
+            commandScriptError)
+        Return
+    End If
+    ' CALL returns control to FreeBASIC after COMMAND.COM finishes the batch.
+    shellCommand = "CALL " & commandScriptPath
+    If Len(shellCommand) > TIKO_DOS_COMMAND_TAIL_LIMIT Then
+        If tiko_NativeFileExists(commandScriptPath) <> 0 Then _
+            Kill commandScriptPath
+        If tiko_NativeFileExists(commandResponsePath) <> 0 Then _
+            Kill commandResponsePath
+        tiko_SetStatus("DOS batch path exceeds COMMAND.COM's command tail")
+        Return
+    End If
 #ElseIf Defined(__FB_WINCE__)
     If LCase(Left(sourcePath, 14)) <> "\storage card\" OrElse _
        LCase(Left(outputPath, 14)) <> "\storage card\" OrElse _
@@ -6266,7 +6404,7 @@ Private Sub tiko_BuildCurrentDocument( _
         Return
     End If
 #EndIf
-#If Defined(__FB_AROS__) Or Defined(__FB_AMIGA__) Or Defined(__FB_RISCOS__)
+#If Defined(__FB_DOS__) Or Defined(__FB_AROS__) Or Defined(__FB_AMIGA__) Or Defined(__FB_RISCOS__)
     If commandScriptText <> "" Then
         tiko_SetOutput("Building " & sourcePath & Chr(10) & commandScriptText)
     Else
@@ -6289,6 +6427,7 @@ Private Sub tiko_BuildCurrentDocument( _
     task->taskKind = TIKO_COMMAND_BUILD
     task->shellCommand = shellCommand
     task->commandScriptPath = commandScriptPath
+    task->commandResponsePath = commandResponsePath
     task->nativeStatusPath = nativeStatusPath
     task->logPath = logPath
     task->outputPath = outputPath
@@ -6359,6 +6498,26 @@ Private Sub tiko_BuildCurrentDocument( _
     End If
     tiko_BuildRequestStarted = -1
     tiko_SetStatus("Building with " & compilerPath)
+    Return
+#ElseIf Defined(__FB_DOS__)
+    task->nativeAsync = 0
+    task->nativeStartTime = Timer
+    task->commandResult = Shell(task->shellCommand)
+    If tiko_ReadNativeCommandResult( _
+        task->nativeStatusPath, nativeStatusResult _
+    ) <> 0 Then
+        task->commandResult = nativeStatusResult
+    ElseIf task->commandResult = 0 Then
+        task->commandResult = 1
+    End If
+    tiko_ActiveCommandTask = 0
+    tiko_DeleteCommandScript(task)
+    If task->nativeStatusPath <> "" AndAlso _
+       tiko_NativeFileExists(task->nativeStatusPath) <> 0 Then _
+        Kill task->nativeStatusPath
+    task->nativeStatusPath = ""
+    tiko_BuildRequestStarted = -1
+    tiko_FinishBuildTask(task)
     Return
 #Else
     If tiko_CommandStateMutex <> 0 Then _
@@ -6436,6 +6595,8 @@ Function tiko_OutputPathForSource(ByVal sourcePath As String) As String
     Case Else
 #If Defined(__FB_ANDROID__)
         outputPath &= "_tiko" & targetSuffix & ".so"
+#ElseIf Defined(__FB_DOS__)
+        outputPath &= ".EXE"
 #Else
 #If Defined(__FB_WIN32__)
         outputPath &= "_tiko" & targetSuffix & ".exe"
@@ -7089,6 +7250,166 @@ Sub tiko_RunExecutable( _
     tiko_SetOutput(outputText)
     Return
 #EndIf
+#If Defined(__FB_DOS__)
+    Dim As String dosBatchPath
+    Dim As String dosSuccessPath
+    Dim As String dosFailurePath
+    Dim As String dosBatchText
+    Dim As String dosRunLine
+    Dim As String dosRunDirectory
+    Dim As String dosRestartPath
+    Dim As String dosTemporaryDirectory
+    Dim As String quotedDosBatchPath
+    Dim As String quotedDosSuccessPath
+    Dim As String quotedDosFailurePath
+    Dim As String quotedDosRestartPath
+    Dim As String quotedCleanupPath
+    Dim As String dosRunError
+
+    If Environ("TIKO_DOS_LAUNCHER") <> "1" Then
+        tiko_SetStatus("Launch Tiko with TIKO.BAT to run DOS programs")
+        Return
+    End If
+    If cleanupSource <> "" Then
+        tiko_SetStatus("Quick Run is unavailable during the DOS program handoff")
+        Return
+    End If
+
+    tiko_CaptureActiveDocument
+    For documentIndex As Integer = 0 To tiko_DocumentCount - 1
+        If tiko_Documents(documentIndex).dirty <> 0 Then
+            tiko_SetStatus("Save all open documents before running a DOS program")
+            Return
+        End If
+    Next documentIndex
+
+    originalDirectory = CurDir
+    If Mid(executablePath, 2, 1) <> ":" Then
+        executablePath = originalDirectory & Chr(92) & executablePath
+    End If
+    For charPosition As Integer = 1 To Len(executablePath)
+        If Mid(executablePath, charPosition, 1) = "/" Then _
+            Mid(executablePath, charPosition, 1) = Chr(92)
+    Next charPosition
+    runDirectory = tiko_ProjectDirectory(executablePath)
+    For charPosition As Integer = 1 To Len(runDirectory)
+        If Mid(runDirectory, charPosition, 1) = "/" Then _
+            Mid(runDirectory, charPosition, 1) = Chr(92)
+    Next charPosition
+
+    If tiko_ProjectActive <> 0 Then
+        dosRestartPath = tiko_ProjectPath
+    ElseIf tiko_ActiveDocument >= 0 AndAlso _
+           tiko_ActiveDocument < tiko_DocumentCount Then
+        dosRestartPath = tiko_Documents(tiko_ActiveDocument).path
+    End If
+    For charPosition As Integer = 1 To Len(dosRestartPath)
+        If Mid(dosRestartPath, charPosition, 1) = "/" Then _
+            Mid(dosRestartPath, charPosition, 1) = Chr(92)
+    Next charPosition
+
+    quotedExecutable = tiko_QuoteShellArgument(executablePath)
+    quotedRunDirectory = tiko_QuoteShellArgument(runDirectory)
+    quotedDosRestartPath = ""
+    If dosRestartPath <> "" Then _
+        quotedDosRestartPath = tiko_QuoteShellArgument(dosRestartPath)
+    If quotedExecutable = "" OrElse quotedRunDirectory = "" OrElse _
+       (dosRestartPath <> "" AndAlso quotedDosRestartPath = "") Then
+        tiko_SetStatus("A DOS program path contains unsupported characters")
+        Return
+    End If
+
+    dosTemporaryDirectory = tiko_GetTemporaryDirectory()
+    dosBatchPath = dosTemporaryDirectory & "TIKORUN.BAT"
+    dosSuccessPath = dosTemporaryDirectory & "TIKORUN.OK"
+    dosFailurePath = dosTemporaryDirectory & "TIKORUN.ERR"
+    quotedDosBatchPath = tiko_QuoteShellArgument(dosBatchPath)
+    quotedDosSuccessPath = tiko_QuoteShellArgument(dosSuccessPath)
+    quotedDosFailurePath = tiko_QuoteShellArgument(dosFailurePath)
+    If quotedDosBatchPath = "" OrElse quotedDosSuccessPath = "" OrElse _
+       quotedDosFailurePath = "" OrElse InStr(dosBatchPath, " ") <> 0 OrElse _
+       InStr(dosSuccessPath, " ") <> 0 OrElse _
+       InStr(dosFailurePath, " ") <> 0 Then
+        tiko_SetStatus("DOS F5 requires the short temporary path from TIKO.BAT")
+        Return
+    End If
+
+    dosRunDirectory = runDirectory
+    If InStr(runDirectory, " ") <> 0 Then _
+        dosRunDirectory = quotedRunDirectory
+    If InStr(executablePath, " ") = 0 Then
+        dosRunLine = executablePath & runArguments
+    Else
+        dosRunLine = quotedExecutable & runArguments
+    End If
+    If Len(dosRunLine) > TIKO_DOS_COMMAND_TAIL_LIMIT Then
+        tiko_SetStatus("DOS program arguments exceed COMMAND.COM's command tail")
+        Return
+    End If
+
+    If tiko_NativeFileExists(dosBatchPath) <> 0 Then Kill dosBatchPath
+    If tiko_NativeFileExists(dosSuccessPath) <> 0 Then Kill dosSuccessPath
+    If tiko_NativeFileExists(dosFailurePath) <> 0 Then Kill dosFailurePath
+
+    dosBatchText = "@echo off" & Chr(13) & Chr(10) & _
+        "set TIKOSTARTUP=" & dosRestartPath & Chr(13) & Chr(10)
+    If Len(runDirectory) >= 2 AndAlso Mid(runDirectory, 2, 1) = ":" Then
+        dosBatchText &= Left(runDirectory, 2) & Chr(13) & Chr(10)
+    End If
+    dosBatchText &= "cd " & dosRunDirectory & Chr(13) & Chr(10) & _
+        "if errorlevel 1 goto TIKORUNFAIL" & Chr(13) & Chr(10) & _
+        dosRunLine & Chr(13) & Chr(10) & _
+        "if errorlevel 1 goto TIKORUNFAIL" & Chr(13) & Chr(10) & _
+        "echo 0 > " & dosSuccessPath & Chr(13) & Chr(10) & _
+        "goto TIKORUNDONE" & Chr(13) & Chr(10) & _
+        ":TIKORUNFAIL" & Chr(13) & Chr(10) & _
+        "echo 1 > " & dosFailurePath & Chr(13) & Chr(10) & _
+        ":TIKORUNDONE" & Chr(13) & Chr(10)
+    If runAsGui = 0 Then _
+        dosBatchText &= "pause" & Chr(13) & Chr(10)
+
+    If cleanupExecutable <> "" Then
+        For charPosition As Integer = 1 To Len(cleanupExecutable)
+            If Mid(cleanupExecutable, charPosition, 1) = "/" Then _
+                Mid(cleanupExecutable, charPosition, 1) = Chr(92)
+        Next charPosition
+        quotedCleanupPath = tiko_QuoteShellArgument(cleanupExecutable)
+        If quotedCleanupPath = "" Then
+            tiko_SetStatus("The temporary DOS program path is invalid")
+            Return
+        End If
+        dosBatchText &= "if exist " & quotedCleanupPath & _
+            " del " & quotedCleanupPath & Chr(13) & Chr(10)
+    End If
+    If cleanupSource <> "" Then
+        For charPosition As Integer = 1 To Len(cleanupSource)
+            If Mid(cleanupSource, charPosition, 1) = "/" Then _
+                Mid(cleanupSource, charPosition, 1) = Chr(92)
+        Next charPosition
+        quotedCleanupPath = tiko_QuoteShellArgument(cleanupSource)
+        If quotedCleanupPath = "" Then
+            tiko_SetStatus("The temporary DOS source path is invalid")
+            Return
+        End If
+        dosBatchText &= "if exist " & quotedCleanupPath & _
+            " del " & quotedCleanupPath & Chr(13) & Chr(10)
+    End If
+
+    If Len(dosBatchText) > TIKO_MAX_SHELL_COMMAND_BYTES Then
+        tiko_SetStatus("DOS run script exceeds the input limit")
+        Return
+    End If
+    If tiko_SaveWorkspaceBeforeExit() = 0 Then Return
+    If tiko_SaveFile(dosBatchPath, dosBatchText, dosRunError) = 0 Then
+        tiko_SetStatus("Could not write the DOS run handoff: " & dosRunError)
+        Return
+    End If
+
+    tiko_RunOwnsCleanup = IIf(cleanupExecutable <> "", -1, 0)
+    tiko_SetStatus("Closing Tiko to run " & executablePath)
+    tiko_ExitRequested = -1
+    Return
+#EndIf
 #If Defined(__FB_RISCOS__)
     Dim As Integer showConsole = _
         IIf(runAsGui = 0, -1, 0)
@@ -7701,6 +8022,15 @@ Private Sub tiko_ProcessHotkeys()
     Dim As Integer keyDown = tiko_KeyJustPressed(FB.SC_DOWN)
     Dim As Integer requestedMenu = -1
 
+#If Defined(__FB_DOS__)
+    ' DOS keyboard events arrive in a separate buffered event queue. Handle F5
+    ' before menu navigation can consume its press edge.
+    If tiko_KeyJustPressed(FB.SC_F5) <> 0 Then
+        tiko_RequestBuild(-1)
+        Return
+    End If
+#EndIf
+
     If menu_TakeKeyboardHandled(tiko_PopupMenu) <> 0 Then Return
 
     If keyEnter <> 0 AndAlso controlDown = 0 AndAlso _
@@ -8308,6 +8638,19 @@ tiko_UpdateInitialize()
 tiko_LoadConfiguredTheme
 tiko_ApplyEditorPreferences
 tiko_ProcessStartupArguments
+#If Defined(__FB_DOS__)
+Dim As String dosPreviousRunStatus = Trim(Environ("TIKO_DOS_RUN_STATUS"))
+Select Case dosPreviousRunStatus
+Case "0"
+    tiko_SetStatus("Program finished with exit code 0")
+Case "1"
+    tiko_SetStatus("Program finished with exit code 1")
+Case "255"
+    tiko_SetStatus("DOS could not confirm the program result")
+End Select
+If dosPreviousRunStatus <> "" Then _
+    SetEnviron "TIKO_DOS_RUN_STATUS="
+#EndIf
 tiko_StartupToolsPending = -1
 If tiko_CheckUpdatesEnabled <> 0 Then tiko_CheckForUpdates(0)
 
