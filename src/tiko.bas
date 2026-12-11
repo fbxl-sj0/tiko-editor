@@ -1540,6 +1540,11 @@ Private Function tiko_SaveFile( _
     Dim As Integer writeError
     Dim As String backupPath
     Dim As String temporaryPath
+#If Defined(__FB_DOS__)
+    Dim As Integer dosSaveAttempt
+    Dim As Integer dosPathPosition, dosPathSeparator
+    Dim As String dosDirectoryPath, dosSaveBase
+#EndIf
 
     errorText = ""
     If filename = "" Then
@@ -1554,12 +1559,39 @@ Private Function tiko_SaveFile( _
     ' A sibling temporary file lets the save finish before the old file is
     ' moved out of the way. The backup remains available if the final rename
     ' fails, including on platforms that do not replace an existing target.
+#If Defined(__FB_DOS__)
+    /' DOS file systems may only accept 8.3 names. Keep save recovery
+        files beside the destination, with short unique leaves that can
+        be renamed atomically on the same volume.
+    '/
+    For dosPathPosition = 1 To Len(filename)
+        If Mid(filename, dosPathPosition, 1) = Chr(92) OrElse _
+           Mid(filename, dosPathPosition, 1) = "/" Then _
+            dosPathSeparator = dosPathPosition
+    Next dosPathPosition
+    If dosPathSeparator > 0 Then _
+        dosDirectoryPath = Left(filename, dosPathSeparator)
+    For dosSaveAttempt = 1 To TIKO_TEMP_PATH_ATTEMPTS
+        tiko_TempNameCounter += 1
+        If tiko_TempNameCounter > 99999 Then tiko_TempNameCounter = 1
+        dosSaveBase = "TIK" & _
+            Right("00000" & LTrim(Str(tiko_TempNameCounter)), 5)
+        temporaryPath = dosDirectoryPath & dosSaveBase & ".TMP"
+        backupPath = dosDirectoryPath & dosSaveBase & ".BAK"
+        If Dir(temporaryPath) = "" AndAlso Dir(backupPath) = "" Then Exit For
+    Next dosSaveAttempt
+    If dosSaveAttempt > TIKO_TEMP_PATH_ATTEMPTS Then
+        errorText = "Could not find a free 8.3 save name beside " & filename
+        Return 0
+    End If
+#Else
     temporaryPath = filename & ".tiko-tmp"
     backupPath = filename & ".tiko-backup"
     If Dir(temporaryPath) <> "" OrElse Dir(backupPath) <> "" Then
         errorText = "A Tiko save recovery file already exists beside " & filename
         Return 0
     End If
+#EndIf
 
     fileNumber = FreeFile
     If Open(temporaryPath For Binary Access Write As #fileNumber) <> 0 Then
@@ -8559,6 +8591,20 @@ End Sub
 ' Tests include the application modules while providing their own event loop.
 Dim As Integer startupWidth = TIKO_INITIAL_WIDTH
 Dim As Integer startupHeight = TIKO_INITIAL_HEIGHT
+Dim As Integer startupColorDepth = BACKEND_COLOR_DEPTH_TRUE_COLOR
+#If Defined(__FB_DOS__)
+' 16-bit VESA modes keep these two startup choices within 1 MiB of VRAM.
+Select Case Trim(Environ("TIKO_DOS_MODE"))
+Case "640"
+    startupWidth = 640
+    startupHeight = 480
+    startupColorDepth = BACKEND_COLOR_DEPTH_HIGH_COLOR
+Case "800"
+    startupWidth = 800
+    startupHeight = 600
+    startupColorDepth = BACKEND_COLOR_DEPTH_HIGH_COLOR
+End Select
+#EndIf
 #If Defined(__FB_DARWIN__)
 #If Defined(__FB_GFXLIB3__)
 ' Finder can move a downloaded app before launch. Use the library next to
@@ -8613,7 +8659,7 @@ End If
 #EndIf
 backend_Init _
     startupWidth, startupHeight, 0, _
-    BACKEND_WINDOW_RESIZABLE, BACKEND_COLOR_DEPTH_TRUE_COLOR
+    BACKEND_WINDOW_RESIZABLE, startupColorDepth
 #If Defined(__FB_DARWIN__) And Not Defined(__FB_IOS__) And Defined(__FB_GFXLIB3__)
 
 tiko_SetMacWindowMinimum TIKO_MINIMUM_WIDTH, TIKO_MINIMUM_HEIGHT

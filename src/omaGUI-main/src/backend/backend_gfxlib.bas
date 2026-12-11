@@ -779,6 +779,13 @@ Private Function backend_CreateScreen( _
 
     gfxFlags = 0
     pageCount = BACKEND_GFX_PAGE_COUNT
+#If Defined(__FB_DOS__)
+    /' Keep a second software page for the 32-bit default. On a 1 MiB VESA
+        card, the 16-bit 640x480 and 800x600 modes need all video memory
+        available for the visible scanout page.
+    '/
+    If colorDepth <= BACKEND_COLOR_DEPTH_HIGH_COLOR Then pageCount = 1
+#EndIf
     If openGLActive <> 0 Then
         gfxFlags Or= FB.GFX_OPENGL
         ' OpenGL owns its back buffer. gfxlib page identities do not describe
@@ -829,7 +836,13 @@ Private Function backend_CreateScreen( _
     If screenResult <> 0 Then Return 0
 
     If openGLActive = 0 Then
-#Ifndef __FB_RISCOS__
+#If Defined(__FB_DOS__)
+        If pageCount > 1 Then
+            ScreenSet BACKEND_GFX_WORK_PAGE, BACKEND_GFX_VISIBLE_PAGE
+        Else
+            ScreenSet BACKEND_GFX_VISIBLE_PAGE, BACKEND_GFX_VISIBLE_PAGE
+        End If
+#ElseIf Not Defined(__FB_RISCOS__)
         ScreenSet BACKEND_GFX_WORK_PAGE, BACKEND_GFX_VISIBLE_PAGE
 #EndIf
     Else
@@ -843,7 +856,10 @@ Private Function backend_CreateScreen( _
        (gfxFlags And FB.GFX_FULLSCREEN) = 0 Then backend_ReconcileStartupResize actualWidth, actualHeight
 #endif
 
-    backend_GfxWorkPage = IIf(openGLActive <> 0, BACKEND_GFX_VISIBLE_PAGE, BACKEND_GFX_WORK_PAGE)
+    backend_GfxWorkPage = IIf( _
+        openGLActive <> 0 OrElse pageCount = 1, _
+        BACKEND_GFX_VISIBLE_PAGE, BACKEND_GFX_WORK_PAGE _
+    )
     backend_GfxVisiblePage = BACKEND_GFX_VISIBLE_PAGE
     backend_DoubleBufferActive = IIf(openGLActive <> 0 OrElse pageCount > 1, -1, 0)
 #Ifdef __FB_GFXLIB3__
